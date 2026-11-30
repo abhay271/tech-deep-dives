@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-11-30-android-zygote"><time datetime="2026-11-30">2026-11-30</time><span>Android: how a phone starts an app in a blink by cloning a process that is already warmed up</span></a></li>
         <li><a href="#2026-11-29-safe-browsing"><time datetime="2026-11-29">2026-11-29</time><span>Safe Browsing: how your browser checks every link against a blocklist without telling Google where you go</span></a></li>
         <li><a href="#2026-11-28-etcd-raft"><time datetime="2026-11-28">2026-11-28</time><span>etcd and Raft: how three computers agree on one truth when any of them can die</span></a></li>
         <li><a href="#2026-11-27-source-maps"><time datetime="2026-11-27">2026-11-27</time><span>Source maps: how your browser shows code you wrote but never actually ran</span></a></li>
@@ -301,6 +302,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-11-30-android-zygote" data-topic="Android Zygote and app startup" data-domain="OS/runtime internals" data-date="2026-11-30">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">OS/runtime internals</span>
+          <time datetime="2026-11-30">30 Nov 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Android: how a phone starts an app in a blink by cloning a process that is already warmed up</h2>
+        <p class="lede">When you tap an app icon, Android has to create a fresh process, load a big runtime, and get your app on screen. Done from scratch every time, that would feel slow and would eat memory. The design challenge: make every app start fast, while every app still runs in its own separate process.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Process</dt><dd>A running program with its own private memory. The operating system keeps processes apart, so one app crashing doesn't take down another.</dd></div>
+            <div><dt>Fork</dt><dd>An operating system call that makes a new process as a copy of an existing one, almost instantly.</dd></div>
+            <div><dt>Zygote</dt><dd>A special Android process that starts at boot, loads everything apps commonly need, and then waits to be forked for each new app.</dd></div>
+            <div><dt>Copy-on-write</dt><dd>A memory trick: after a fork, parent and child share the same memory pages. A page is only copied when one of them changes it.</dd></div>
+            <div><dt>ART</dt><dd>The Android Runtime. It runs apps written for Android, and can turn their code into faster machine code.</dd></div>
+            <div><dt>Ahead-of-time compilation</dt><dd>Translating an app's code into machine code before it runs, instead of translating it while it runs.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Think about what every Android app needs before it can show anything: the Android framework classes, shared resources like system fonts and icons, and a running copy of the runtime. Loading all that takes real time, and it is identical for every app.</p>
+          <p>So Android does it once. At boot it starts a <dfn class="term" title="A special Android process that preloads common code and resources, then waits to be forked for each new app.">zygote</dfn> process that loads all the common stuff and then just sits and waits. When you tap an icon, the system asks the zygote to <dfn class="term" title="Create a new process as a copy of an existing one.">fork</dfn> itself. The new child already has the framework loaded. It only has to load your app's own code and start drawing.</p>
+          <p>The memory sharing is what makes this cheap. After a fork, parent and child point at the same memory, using <dfn class="term" title="Parent and child share memory pages; a page is copied only when someone writes to it.">copy-on-write</dfn>. The preloaded framework is mostly read, not changed, so hundreds of megabytes of it can be shared by every running app instead of being loaded again for each one.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: the zygote forks a new app process that shares the preloaded framework. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-11-30-android-zygote-d1-t 2026-11-30-android-zygote-d1-d">
+              <title id="2026-11-30-android-zygote-d1-t">Each app is a fork of a warm zygote</title>
+              <desc id="2026-11-30-android-zygote-d1-d">You tap an icon and the system asks the zygote to fork. The zygote, which has the framework preloaded, creates a new app process that shares the framework memory and then loads only the app's own code.</desc>
+              <g class="d-node" style="--i:0"><rect x="20" y="110" width="140" height="80" rx="10"/><text class="d-text" x="90" y="145" text-anchor="middle">You tap an icon</text><text class="d-sub" x="90" y="168" text-anchor="middle">system asks</text></g>
+              <g class="d-node accent" style="--i:1"><rect x="300" y="110" width="160" height="80" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">Zygote</text><text class="d-sub" x="380" y="168" text-anchor="middle">framework preloaded</text></g>
+              <g class="d-node alt" style="--i:3"><rect x="590" y="20" width="150" height="80" rx="10"/><text class="d-text" x="665" y="55" text-anchor="middle">Mail app</text><text class="d-sub" x="665" y="78" text-anchor="middle">its own process</text></g>
+              <g class="d-node alt" style="--i:3"><rect x="590" y="200" width="150" height="80" rx="10"/><text class="d-text" x="665" y="235" text-anchor="middle">Maps app</text><text class="d-sub" x="665" y="258" text-anchor="middle">its own process</text></g>
+              <path class="d-edge" style="--i:1" d="M160 150 L300 150"/>
+              <path class="d-arrow" style="--i:1" d="M300 150 L289 144 L289 156 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M460 135 L590 70"/>
+              <path class="d-arrow" style="--i:3" d="M590 70 L579 70 L583 60 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M460 165 L590 230"/>
+              <path class="d-arrow" style="--i:3" d="M590 230 L583 240 L579 230 Z"/>
+              <text class="d-label" style="--i:3" x="470" y="40" text-anchor="middle">fork: shares memory</text>
+              <text class="d-label" style="--i:3" x="470" y="262" text-anchor="middle">fork: shares memory</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 150 L300 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The slow work (loading the framework) happens once at boot. Each app launch is just a cheap fork plus the app's own code.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Why not run all apps inside one big process, like a browser running many tabs? Because phones run code from thousands of different authors. Android wants a hard wall between them, enforced by the operating system: one app can't read another app's memory, and a crash or a memory leak stays inside its own process.</p>
+          <p>That gives Android two goals that pull against each other: strong separation, which wants separate processes, and low cost, which wants sharing. Forking from a warm zygote gets both. The processes are separate, but their common pages are physically shared until someone changes them.</p>
+          <p>The second half of the story is the code itself. Apps are shipped in a portable form, and ART has to turn it into machine code. Compiling everything ahead of time makes apps start fast but takes install time and storage. Translating while running starts slow. Android mixes the two: it watches which parts of an app you actually use, and compiles those hot parts ahead of time, typically while the phone is idle or charging.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Do the expensive work once, then make every app a copy of the result.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the zygote-and-fork design and the copy-on-write sharing; it has been central to Android for a long time. I did not re-check current source this run. Newer versions have added extras, such as pools of pre-forked blank processes and usage profiles gathered across many users' phones, and I'm not certain of how each works or which Android versions have them, so I left the details out.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A second launch of an app is often faster than the first.</strong> Part of it is that the app's code and data may already be in memory. Part is that Android learns which code you use and compiles it over time.</li>
+            <li><strong>A phone with little memory can still keep many apps alive.</strong> The preloaded framework is shared between all of them, so each app only pays for the memory it changes.</li>
+            <li><strong>One app crashing doesn't freeze the whole phone.</strong> Each app is its own process, so Android can just remove that one and leave the rest running.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Android Open Source Project documentation on the Zygote process and ART profile-guided compilation. Written from memory of these sources; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-11-29-safe-browsing" data-topic="Chrome Safe Browsing" data-domain="Consumer apps" data-date="2026-11-29">
       <header class="entry-head">
         <div class="entry-meta">
