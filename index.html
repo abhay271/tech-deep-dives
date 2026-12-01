@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-01-ntp"><time datetime="2026-12-01">2026-12-01</time><span>NTP: how every computer on Earth agrees what time it is, even though the network delays the answer</span></a></li>
         <li><a href="#2026-11-30-android-zygote"><time datetime="2026-11-30">2026-11-30</time><span>Android: how a phone starts an app in a blink by cloning a process that is already warmed up</span></a></li>
         <li><a href="#2026-11-29-safe-browsing"><time datetime="2026-11-29">2026-11-29</time><span>Safe Browsing: how your browser checks every link against a blocklist without telling Google where you go</span></a></li>
         <li><a href="#2026-11-28-etcd-raft"><time datetime="2026-11-28">2026-11-28</time><span>etcd and Raft: how three computers agree on one truth when any of them can die</span></a></li>
@@ -302,6 +303,84 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-01-ntp" data-topic="NTP clock synchronization" data-domain="Protocols" data-date="2026-12-01">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Protocols</span>
+          <time datetime="2026-12-01">1 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">NTP: how every computer on Earth agrees what time it is, even though the network delays the answer</h2>
+        <p class="lede">Your laptop has a cheap clock that drifts, yet it shows nearly the same time as a server on another continent. To fix its clock, it has to ask someone for the time. The design challenge: the answer takes an unknown amount of time to travel back, so by the time you read it, it's already wrong.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>NTP</dt><dd>Network Time Protocol. The way computers ask other computers for the current time and adjust their own clocks. It is one of the oldest protocols still in daily use.</dd></div>
+            <div><dt>Drift</dt><dd>A computer's clock slowly running a little fast or slow, because it is driven by a cheap vibrating crystal that is never perfectly accurate.</dd></div>
+            <div><dt>Timestamp</dt><dd>A note of what a particular clock said at a particular moment.</dd></div>
+            <div><dt>Stratum</dt><dd>How many hops a clock is away from a true time source. A clock fed directly by an atomic clock or GPS is stratum 0, the server reading it is stratum 1, and so on.</dd></div>
+            <div><dt>Slewing</dt><dd>Fixing a clock by making it tick very slightly faster or slower for a while, instead of jumping it to the right time.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say your laptop asks a time server, "what time is it?" The server answers "10:00:00". But that answer spent some time travelling, so your laptop can't just copy it. It needs to know how long the trip took, and it can't measure that with a clock it doesn't trust.</p>
+          <p><dfn class="term" title="Network Time Protocol: how computers get the time from other computers.">NTP</dfn> gets around this with four <dfn class="term" title="A note of what a clock said at one moment.">timestamps</dfn>. Your laptop writes down when it sent the request. The server writes down when the request arrived and when it sent the reply. Your laptop writes down when the reply arrived. Subtract the time the server spent thinking from the total round trip, and you know how long the network took, using only differences measured on each machine's own clock.</p>
+          <p>Then it makes one assumption: the trip there took about as long as the trip back. Half the network time gives a good guess of how wrong your clock is. It isn't perfect, since the two directions can differ, but the error can never be bigger than the round trip itself, so a quick round trip means a trustworthy answer.</p>
+          <p>One server isn't enough, though. Your computer asks several, throws out the ones that disagree with the majority or answered slowly, and blends the rest. And the servers themselves form a tree, ranked by <dfn class="term" title="How many hops a clock is from a true time source such as an atomic clock or GPS.">stratum</dfn>. A few machines connect directly to atomic clocks or GPS receivers, others copy them, and your laptop copies one of those. That way a handful of precise clocks can serve millions of machines.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: four timestamps in one NTP exchange. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-01-ntp-d1-t 2026-12-01-ntp-d1-d">
+              <title id="2026-12-01-ntp-d1-t">One NTP exchange uses four timestamps</title>
+              <desc id="2026-12-01-ntp-d1-d">The laptop sends a request and notes the time. The server notes when it arrived and when it replied. The laptop notes when the reply arrives. From these four notes it works out the network delay and its own clock error.</desc>
+              <g class="d-node" style="--i:0"><rect x="20" y="110" width="160" height="80" rx="10"/><text class="d-text" x="100" y="145" text-anchor="middle">Your laptop</text><text class="d-sub" x="100" y="168" text-anchor="middle">notes 1st and 4th time</text></g>
+              <g class="d-node accent" style="--i:1"><rect x="560" y="110" width="180" height="80" rx="10"/><text class="d-text" x="650" y="145" text-anchor="middle">Time server</text><text class="d-sub" x="650" y="168" text-anchor="middle">notes 2nd and 3rd time</text></g>
+              <path class="d-edge" style="--i:1" d="M180 135 L560 135"/>
+              <path class="d-arrow" style="--i:1" d="M560 135 L549 129 L549 141 Z"/>
+              <path class="d-edge accent" style="--i:2" d="M560 168 L180 168"/>
+              <path class="d-arrow" style="--i:2" d="M180 168 L191 162 L191 174 Z"/>
+              <text class="d-label" style="--i:1" x="370" y="118" text-anchor="middle">request: what time is it?</text>
+              <text class="d-label" style="--i:2" x="370" y="196" text-anchor="middle">reply: here are my times</text>
+              <text class="d-label" style="--i:3" x="380" y="250" text-anchor="middle">round trip minus server think time = network delay</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.35;1" calcMode="linear" path="M180 135 L560 135"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.33;.35;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="2.75s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.35;1" calcMode="linear" path="M560 168 L180 168"/><animate attributeName="opacity" dur="5s" begin="2.75s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.33;.35;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Each side only compares its own clock to itself, so the unknown difference between the two clocks cancels out and the network delay is left over.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Why not just ask one trusted server and set the clock? Because the network is unpredictable, and because no one can be trusted to be perfect. A server can be misconfigured or have a broken GPS receiver. Asking several and ignoring the odd one out protects you from a single bad clock.</p>
+          <p>The tree exists because precise clocks are rare and expensive, while computers that want the time are everywhere. Each level trades a little accuracy for a lot of scale.</p>
+          <p>The other trade-off is how to apply a correction. Jumping a clock backwards is dangerous: logs would show events happening before the thing that caused them, and programs that measure how long something took could see negative time. So NTP software usually <dfn class="term" title="Fixing a clock by running it a tiny bit fast or slow for a while, instead of jumping it.">slews</dfn> small errors: it makes the clock run slightly fast or slow until it catches up. It only jumps when the error is large, such as at boot.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">You can't read the time from far away without the trip changing it, so measure the trip and subtract it.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident about the four-timestamp idea, the stratum tree, and the preference for slewing over jumping. I did not re-check current numbers, so I left out accuracy figures. Newer protocols such as NTS (which adds authentication) and PTP (for much tighter accuracy inside data centers) exist, and I've only mentioned them in passing. Some big cloud providers also spread out a leap second over many hours instead of inserting it at once; I'm fairly sure of that, but I'm not certain how each provider does it.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Your phone's clock is almost never visibly wrong.</strong> It keeps correcting itself in the background, in tiny steps, so the drift never has time to add up.</li>
+            <li><strong>A badly wrong clock can break HTTPS and logins.</strong> Certificates and login tokens have start and end times, so a computer that thinks it's the wrong year may reject perfectly good ones.</li>
+            <li><strong>Machines in a data center agree on time to a tiny margin, but not perfectly.</strong> Network delay is never exactly the same in both directions, so the best NTP can do is "close", and that is why systems that need strict ordering of events don't rely on timestamps alone.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: RFC 5905 (NTP version 4) and the ntp.org and chrony documentation. Written from memory of these sources; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-11-30-android-zygote" data-topic="Android Zygote and app startup" data-domain="OS/runtime internals" data-date="2026-11-30">
       <header class="entry-head">
         <div class="entry-meta">
