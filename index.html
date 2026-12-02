@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-02-github-actions"><time datetime="2026-12-02">2026-12-02</time><span>GitHub Actions: how a push to your repo starts a brand-new computer that runs your tests and then disappears</span></a></li>
         <li><a href="#2026-12-01-ntp"><time datetime="2026-12-01">2026-12-01</time><span>NTP: how every computer on Earth agrees what time it is, even though the network delays the answer</span></a></li>
         <li><a href="#2026-11-30-android-zygote"><time datetime="2026-11-30">2026-11-30</time><span>Android: how a phone starts an app in a blink by cloning a process that is already warmed up</span></a></li>
         <li><a href="#2026-11-29-safe-browsing"><time datetime="2026-11-29">2026-11-29</time><span>Safe Browsing: how your browser checks every link against a blocklist without telling Google where you go</span></a></li>
@@ -303,6 +304,84 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-02-github-actions" data-topic="GitHub Actions runners" data-domain="Dev tools" data-date="2026-12-02">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Dev tools</span>
+          <time datetime="2026-12-02">2 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">GitHub Actions: how a push to your repo starts a brand-new computer that runs your tests and then disappears</h2>
+        <p class="lede">You push some code, and a minute later a green check appears next to it. In between, someone's computer ran your tests. The design challenge: run code that strangers wrote, on machines that must be clean every time, for millions of repositories, without letting one job spy on another.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Workflow</dt><dd>A text file in your repository that describes what to run and when, for example "on every push, run the tests".</dd></div>
+            <div><dt>Job</dt><dd>One chunk of a workflow that runs start to finish on a single machine. A workflow can have several jobs.</dd></div>
+            <div><dt>Runner</dt><dd>The machine, and the small program on it, that picks up a job and actually runs its steps.</dd></div>
+            <div><dt>Virtual machine (VM)</dt><dd>A pretend computer running inside a real one. It has its own disk and operating system, so what happens inside it stays inside it.</dd></div>
+            <div><dt>Matrix</dt><dd>A way to say "run this same job several times with different settings", such as three versions of Node on two operating systems.</dd></div>
+            <div><dt>Cache</dt><dd>A saved copy of something slow to rebuild, such as downloaded libraries, stored so the next run can reuse it.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Start with what you write. You add a small file to your repository, a <dfn class="term" title="A file in your repo describing what to run and when.">workflow</dfn>, that says something like "when someone pushes, install the project and run the tests". GitHub sees the push, reads that file, and turns it into one or more <dfn class="term" title="One chunk of a workflow that runs on a single machine.">jobs</dfn> waiting in a queue.</p>
+          <p>Then a <dfn class="term" title="The machine and small program that picks up a job and runs its steps.">runner</dfn> takes a job. On GitHub's own runners, that means a fresh <dfn class="term" title="A pretend computer running inside a real one, with its own disk and operating system.">virtual machine</dfn> is started for just that job. It runs your steps one by one, sends the log back to the web page as it goes, and when the job ends, the whole machine is thrown away. The next job gets a new one.</p>
+          <p>One detail is easy to miss: the runner asks GitHub for work, not the other way round. It keeps an outbound connection open and waits to be handed a job. That means a company can run its own runner inside a locked-down office network without opening any door into it. A <dfn class="term" title="Run the same job several times with different settings.">matrix</dfn> then lets one job definition fan out into many parallel jobs, each on its own machine.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a push becomes a queued job, which a runner pulls and runs on a fresh machine. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-02-github-actions-d1-t 2026-12-02-github-actions-d1-d">
+              <title id="2026-12-02-github-actions-d1-t">A push becomes a job that a runner pulls</title>
+              <desc id="2026-12-02-github-actions-d1-d">You push code. GitHub reads the workflow file and queues a job. A fresh runner machine asks GitHub for work, receives the job, runs it, and sends results back. The machine is then discarded.</desc>
+              <g class="d-node" style="--i:0"><rect x="20" y="110" width="140" height="80" rx="10"/><text class="d-text" x="90" y="145" text-anchor="middle">You push</text><text class="d-sub" x="90" y="168" text-anchor="middle">new commit</text></g>
+              <g class="d-node accent" style="--i:1"><rect x="300" y="110" width="160" height="80" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">GitHub</text><text class="d-sub" x="380" y="168" text-anchor="middle">queues the job</text></g>
+              <g class="d-node alt" style="--i:3"><rect x="590" y="110" width="150" height="80" rx="10"/><text class="d-text" x="665" y="145" text-anchor="middle">Fresh runner</text><text class="d-sub" x="665" y="168" text-anchor="middle">deleted after</text></g>
+              <path class="d-edge" style="--i:1" d="M160 150 L300 150"/>
+              <path class="d-arrow" style="--i:1" d="M300 150 L289 144 L289 156 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M590 150 L460 150"/>
+              <path class="d-arrow" style="--i:3" d="M460 150 L471 144 L471 156 Z"/>
+              <text class="d-label" style="--i:3" x="525" y="132" text-anchor="middle">asks for work</text>
+              <text class="d-label" style="--i:4" x="525" y="180" text-anchor="middle">logs flow back</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 150 L300 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="3s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.4;1" calcMode="linear" path="M590 150 L460 150"/><animate attributeName="opacity" dur="5s" begin="3s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.38;.4;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The runner reaches out to GitHub, so it works from behind a firewall. Nothing needs to reach in.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Why throw the machine away every time? Because a CI job runs whatever code is in the repository, and anyone can open a pull request. If machines were reused, a malicious job could leave something behind for the next one to find, such as a stolen password or a tampered tool. A brand-new machine means each job starts from a known clean state, and a bad one can't poison the next.</p>
+          <p>It also gives you repeatable results. "It passed on my laptop" stops mattering when every run starts from the same blank image.</p>
+          <p>The cost is speed. A blank machine has none of your downloaded libraries, so every run would redo the slow work. The fix is a <dfn class="term" title="Saved files stored so a later run can reuse them instead of rebuilding.">cache</dfn>: at the end of a run you save, say, your downloaded dependencies under a name based on your lockfile, and the next run's brand-new machine restores them. You get a clean machine and most of the warm-start speed.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Start every job from a blank machine, then give it back the one thing worth keeping.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the overall flow: a workflow file, queued jobs, runners that pull work, one fresh VM per job on GitHub's own runners, and caches keyed by a name. I'm not certain about GitHub's internal queueing and scheduling, or exactly how its VM fleet is managed, so I haven't described them. Self-hosted runners can be set up to be reused rather than thrown away, which gives up some of the safety described above.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Your job sometimes sits "queued" before it starts.</strong> The job has to wait until a runner is free and a fresh machine is ready for it.</li>
+            <li><strong>The first run after changing your dependencies is slower.</strong> The cache is named after your dependency list, so a change means no saved copy matches and everything is rebuilt, then saved for next time.</li>
+            <li><strong>You can't leave a file on a runner and find it in the next job.</strong> Each job gets its own machine, so files that later jobs need have to be saved explicitly and handed over.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: GitHub Actions documentation on workflows, GitHub-hosted runners, self-hosted runners and dependency caching. Written from memory of these sources; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-01-ntp" data-topic="NTP clock synchronization" data-domain="Protocols" data-date="2026-12-01">
       <header class="entry-head">
         <div class="entry-meta">
