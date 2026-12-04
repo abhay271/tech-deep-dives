@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-04-facebook-memcache"><time datetime="2026-12-04">2026-12-04</time><span>Facebook's cache: how a site shows billions of page views from memory without showing you stale data</span></a></li>
         <li><a href="#2026-12-03-apple-pay"><time datetime="2026-12-03">2026-12-03</time><span>Apple Pay: how you pay with your phone without the shop ever seeing your card number</span></a></li>
         <li><a href="#2026-12-02-github-actions"><time datetime="2026-12-02">2026-12-02</time><span>GitHub Actions: how a push to your repo starts a brand-new computer that runs your tests and then disappears</span></a></li>
         <li><a href="#2026-12-01-ntp"><time datetime="2026-12-01">2026-12-01</time><span>NTP: how every computer on Earth agrees what time it is, even though the network delays the answer</span></a></li>
@@ -305,6 +306,87 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-04-facebook-memcache" data-topic="Facebook Memcache leases" data-domain="Infra" data-date="2026-12-04">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Infra</span>
+          <time datetime="2026-12-04">4 Dec 2026</time>
+          <span class="read"><span class="read-time">5</span> min read</span>
+        </div>
+        <h2 class="entry-title">Facebook's cache: how a site shows billions of page views from memory without showing you stale data</h2>
+        <p class="lede">Every time you open Facebook, the page is built from hundreds of small facts: your name, your friends, who liked what. Asking the database for all of them, every time, would crush it. The design challenge: keep a giant copy of the data in fast memory, and keep that copy from going wrong when the real data changes.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Cache</dt><dd>A fast, temporary copy of data kept in memory, so you don't have to ask the slower database every time.</dd></div>
+            <div><dt>Memcached</dt><dd>A simple, widely used cache program. It stores values by name (like "user 42's profile") and nothing else: no searching, no smarts.</dd></div>
+            <div><dt>Cache miss</dt><dd>When you ask the cache for something and it doesn't have it, so you have to fetch it from the database.</dd></div>
+            <div><dt>Invalidate</dt><dd>To delete a cached copy because the real data has changed, so the next reader fetches a fresh one.</dd></div>
+            <div><dt>Stale data</dt><dd>An old copy of something that has since changed in the real database.</dd></div>
+            <div><dt>Lease</dt><dd>A small ticket the cache hands out on a miss. It says "you may fill this entry in". Only the ticket holder's write is accepted.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Facebook's web servers don't talk to the database first. They ask a huge fleet of <dfn class="term" title="A simple in-memory cache program that stores values by name.">Memcached</dfn> servers. If the answer is there, great: that is a fast read from memory. If not, that is a <dfn class="term" title="Asking the cache for something it doesn't have.">cache miss</dfn>, so the web server reads the database and puts the result in the cache for next time.</p>
+          <p>Writes go the other way. When data changes, it is written to the database, and the old cached copy is deleted rather than updated. The next reader misses, fetches the new value, and refills the cache. Deleting is safer than updating because a delete is harmless to repeat.</p>
+          <p>It sounds simple. The trouble is that thousands of servers do this at the same time, and the order things happen in is not under anyone's control.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a web server reads the cache first, falls back to the database, and the database tells the cache to delete changed entries. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-04-facebook-memcache-d1-t 2026-12-04-facebook-memcache-d1-d">
+              <title id="2026-12-04-facebook-memcache-d1-t">Read the cache first, fall back to the database</title>
+              <desc id="2026-12-04-facebook-memcache-d1-d">A web server asks the cache first. On a miss it reads the database and fills the cache. When the database data changes, it tells the cache to delete the old entry.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="110" width="150" height="80" rx="10"/><text class="d-text" x="85" y="145" text-anchor="middle">Web server</text><text class="d-sub" x="85" y="168" text-anchor="middle">builds your page</text></g>
+              <g class="d-node accent" style="--i:1"><rect x="320" y="30" width="170" height="80" rx="10"/><text class="d-text" x="405" y="65" text-anchor="middle">Cache</text><text class="d-sub" x="405" y="88" text-anchor="middle">fast, in memory</text></g>
+              <g class="d-node alt" style="--i:2"><rect x="320" y="190" width="170" height="80" rx="10"/><text class="d-text" x="405" y="225" text-anchor="middle">Database</text><text class="d-sub" x="405" y="248" text-anchor="middle">the real data</text></g>
+              <path class="d-edge" style="--i:1" d="M160 140 L320 70"/>
+              <path class="d-arrow" style="--i:1" d="M320 70 L306.6 69.3 L311.4 80.3 Z"/>
+              <path class="d-edge" style="--i:2" d="M160 160 L320 230"/>
+              <path class="d-arrow" style="--i:2" d="M320 230 L311.4 219.7 L306.6 230.7 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M405 190 L405 122"/>
+              <path class="d-arrow" style="--i:3" d="M405 110 L399 122 L411 122 Z"/>
+              <text class="d-label" style="--i:1" x="225" y="62" text-anchor="middle">1. ask the cache</text>
+              <text class="d-label" style="--i:2" x="225" y="262" text-anchor="middle">2. on a miss, ask the database</text>
+              <text class="d-label" style="--i:3" x="425" y="155" text-anchor="start">on a change: delete the old copy</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 140 L320 70"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Most reads stop at the cache. The database only sees misses and writes.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Here is the first way it goes wrong. Server A misses, reads the database, and gets the old value. Before A can put it in the cache, someone changes the data and the cache entry is <dfn class="term" title="Deleted because the real data changed.">invalidated</dfn>. Then A finishes and stores its old value. Now the cache holds <dfn class="term" title="An old copy of data that has since changed.">stale data</dfn>, and nothing will fix it until it expires.</p>
+          <p>Facebook's fix is a <dfn class="term" title="A ticket the cache gives out on a miss; only the holder's write is accepted.">lease</dfn>. On a miss, the cache hands the server a ticket. If the entry is invalidated while the ticket is out, the ticket is cancelled, and A's late write is refused. The stale value never gets in.</p>
+          <p>The same ticket solves a second problem. When a very popular entry is deleted, thousands of servers miss at once and all hammer the database. With leases, the cache gives a ticket to only one of them, and tells the rest to wait a moment and ask again. One database read refills it for everybody.</p>
+          <p>The deeper reason for all this: the cache and the database are two separate systems, and there is no cheap way to update both as one atomic step. So the design accepts a short window of possible staleness and makes the common races harmless.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Don't try to keep the cache perfectly in sync. Make the cache refuse to be wrong in the ways that last.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident about the read-then-fill and delete-on-write pattern, and about leases solving both stale sets and the thundering herd; this comes from Facebook's 2013 paper "Scaling Memcache at Facebook". The setup has moved on since then, and I haven't checked what runs today. I've also left out the many extra layers (regional pools, a routing proxy, cross-datacenter invalidation) that make it work across the world.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>You sometimes see an old like count or profile photo for a moment.</strong> Cache and database are updated in separate steps, so for a short time they can disagree.</li>
+            <li><strong>A viral post doesn't melt the database.</strong> Reads are answered from memory, and the lease means one refill serves everyone instead of a stampede.</li>
+            <li><strong>Writes delete cache entries instead of editing them.</strong> A delete can be repeated safely and can't leave behind a wrong value, so it is much harder to get wrong under heavy load.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Nishtala et al., "Scaling Memcache at Facebook" (NSDI 2013). Written from memory of this paper; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-03-apple-pay" data-topic="Apple Pay tokenization" data-domain="Consumer apps" data-date="2026-12-03">
       <header class="entry-head">
         <div class="entry-meta">
