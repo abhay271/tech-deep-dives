@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-05-io-uring"><time datetime="2026-12-05">2026-12-05</time><span>io_uring: how Linux lets a busy server do thousands of file and network jobs without asking the kernel one at a time</span></a></li>
         <li><a href="#2026-12-04-facebook-memcache"><time datetime="2026-12-04">2026-12-04</time><span>Facebook's cache: how a site shows billions of page views from memory without showing you stale data</span></a></li>
         <li><a href="#2026-12-03-apple-pay"><time datetime="2026-12-03">2026-12-03</time><span>Apple Pay: how you pay with your phone without the shop ever seeing your card number</span></a></li>
         <li><a href="#2026-12-02-github-actions"><time datetime="2026-12-02">2026-12-02</time><span>GitHub Actions: how a push to your repo starts a brand-new computer that runs your tests and then disappears</span></a></li>
@@ -306,6 +307,89 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-05-io-uring" data-topic="Linux io_uring" data-domain="OS/runtime internals" data-date="2026-12-05">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">OS/runtime internals</span>
+          <time datetime="2026-12-05">5 Dec 2026</time>
+          <span class="read"><span class="read-time">5</span> min read</span>
+        </div>
+        <h2 class="entry-title">io_uring: how Linux lets a busy server do thousands of file and network jobs without asking the kernel one at a time</h2>
+        <p class="lede">A database or web server constantly asks the operating system to read files and move network data. Each ask is a trip into the kernel, and those trips add up. The design challenge: let a program hand the kernel a whole pile of jobs and collect the results, with as few trips as possible.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Kernel</dt><dd>The core of the operating system. Only it may touch the disk and the network card directly, so programs have to ask it for help.</dd></div>
+            <div><dt>System call</dt><dd>A request from a program to the kernel, like "read this file". Each one switches the processor from the program to the kernel and back, which costs a little time.</dd></div>
+            <div><dt>Blocking</dt><dd>When a program stops and waits until a slow operation, like a disk read, finishes.</dd></div>
+            <div><dt>Ring buffer</dt><dd>A fixed-size queue stored in a loop of memory. One side adds items at the end, the other takes them from the front, and both wrap around when they reach the edge.</dd></div>
+            <div><dt>Submission queue</dt><dd>The ring where the program writes down jobs for the kernel to do.</dd></div>
+            <div><dt>Completion queue</dt><dd>The ring where the kernel writes down results for finished jobs.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>The classic way to read a file is a <dfn class="term" title="A request from a program to the kernel, such as 'read this file'.">system call</dfn>. Your program asks, the processor jumps into the <dfn class="term" title="The core of the operating system, the only part allowed to touch disks and network cards.">kernel</dfn>, the kernel does the work, and control jumps back. If the data isn't ready, the program is also <dfn class="term" title="Stopped and waiting for a slow operation to finish.">blocked</dfn> until it is. A server doing a hundred thousand of these a second spends a lot of its life just crossing that border.</p>
+          <p><code>io_uring</code>, added to Linux in 2019 by Jens Axboe, changes the deal. When a program sets it up, the kernel creates two <dfn class="term" title="A fixed-size queue in a loop of memory. One side adds, the other removes, and both wrap around at the end.">ring buffers</dfn> in memory that both the program and the kernel can see. The program writes jobs into the first one, the <dfn class="term" title="The ring where the program lists jobs for the kernel.">submission queue</dfn>: "read 4 KB from this file", "send these bytes on that connection". Then it makes one system call to say "go". The kernel works through the whole batch and writes the outcomes into the second ring, the <dfn class="term" title="The ring where the kernel reports finished jobs.">completion queue</dfn>. The program reads them whenever it likes.</p>
+          <p>So a hundred jobs can cost one trip instead of a hundred. There is even a mode where the kernel keeps a helper thread watching the submission ring, so the program never makes a system call at all: it just writes jobs into shared memory and reads results back.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a program writes jobs into a shared submission queue, the kernel does them and writes results into a shared completion queue. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-05-io-uring-d1-t 2026-12-05-io-uring-d1-d">
+              <title id="2026-12-05-io-uring-d1-t">Two shared queues between a program and the kernel</title>
+              <desc id="2026-12-05-io-uring-d1-d">The program puts jobs into the submission queue. The kernel takes them, does the work, and puts results into the completion queue. The program reads the results from there.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="110" width="150" height="80" rx="10"/><text class="d-text" x="85" y="145" text-anchor="middle">Your program</text><text class="d-sub" x="85" y="168" text-anchor="middle">server, database</text></g>
+              <g class="d-node accent" style="--i:1"><rect x="300" y="30" width="160" height="70" rx="10"/><text class="d-text" x="380" y="62" text-anchor="middle">Submission queue</text><text class="d-sub" x="380" y="84" text-anchor="middle">jobs to do</text></g>
+              <g class="d-node alt" style="--i:3"><rect x="300" y="200" width="160" height="70" rx="10"/><text class="d-text" x="380" y="232" text-anchor="middle">Completion queue</text><text class="d-sub" x="380" y="254" text-anchor="middle">finished results</text></g>
+              <g class="d-node" style="--i:2"><rect x="600" y="110" width="150" height="80" rx="10"/><text class="d-text" x="675" y="145" text-anchor="middle">Kernel</text><text class="d-sub" x="675" y="168" text-anchor="middle">does the work</text></g>
+              <path class="d-edge accent" style="--i:1" d="M160 140 L300 65"/>
+              <path class="d-arrow" style="--i:1" d="M300 65 L292.2 75.9 L286.6 65.3 Z"/>
+              <path class="d-edge accent" style="--i:2" d="M460 65 L600 140"/>
+              <path class="d-arrow" style="--i:2" d="M600 140 L586.6 139.7 L592.2 129.1 Z"/>
+              <path class="d-edge" style="--i:3" d="M600 160 L460 235"/>
+              <path class="d-arrow" style="--i:3" d="M460 235 L473.4 234.7 L467.8 224.1 Z"/>
+              <path class="d-edge" style="--i:4" d="M300 235 L160 160"/>
+              <path class="d-arrow" style="--i:4" d="M160 160 L167.8 170.9 L173.4 160.3 Z"/>
+              <text class="d-label" style="--i:1" x="195" y="62" text-anchor="middle">1. write jobs</text>
+              <text class="d-label" style="--i:2" x="560" y="62" text-anchor="middle">2. kernel takes them</text>
+              <text class="d-label" style="--i:3" x="560" y="250" text-anchor="middle">3. kernel writes results</text>
+              <text class="d-label" style="--i:4" x="195" y="250" text-anchor="middle">4. program reads them</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 140 L300 65"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The two rings live in memory both sides can see, so passing jobs and results needs no copying and no call per job.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Linux already had ways to avoid waiting. But the older routes had gaps: the popular readiness-based one (<code>epoll</code>) only tells you "this socket is ready", and you still make a system call per read. And true asynchronous file reading was awkward and limited. As disks and network cards got much faster, the per-call overhead became a real share of the total cost.</p>
+          <p>Using shared rings is the answer to both: batch many jobs per trip, and get one uniform way to ask for almost anything, files and network alike. The price is complexity. Two sides now share memory and must agree carefully on who may touch what, and the kernel grows a large new surface of code that handles untrusted input.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">The cheapest system call is the one you didn't have to make.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the two-ring design and that it arrived around Linux 5.1. I haven't re-checked the details of the security story. As I recall, io_uring has had a number of kernel vulnerabilities, and some large operators (I believe Google, for parts of its products) restricted or disabled it as a result; treat that as "recalled, not verified".</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Newer databases and storage tools advertise "io_uring support" as a speed feature.</strong> They can queue up many disk reads at once and collect them later, instead of one blocked call each.</li>
+            <li><strong>Some security-minded setups switch it off.</strong> A big, fast-moving piece of kernel code fed by programs is a bigger target than a few simple calls.</li>
+            <li><strong>It helps most when there is a lot of small work.</strong> A program making a few big reads gains little, because the trips were never the bottleneck.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Jens Axboe, "Efficient IO with io_uring" (kernel.dk); the Linux <code>io_uring</code> man pages. Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-04-facebook-memcache" data-topic="Facebook Memcache leases" data-domain="Infra" data-date="2026-12-04">
       <header class="entry-head">
         <div class="entry-meta">
