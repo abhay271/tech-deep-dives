@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-06-vector-search-hnsw"><time datetime="2026-12-06">2026-12-06</time><span>Vector search: how an app finds things that mean something similar among millions of items without checking them all</span></a></li>
         <li><a href="#2026-12-05-io-uring"><time datetime="2026-12-05">2026-12-05</time><span>io_uring: how Linux lets a busy server do thousands of file and network jobs without asking the kernel one at a time</span></a></li>
         <li><a href="#2026-12-04-facebook-memcache"><time datetime="2026-12-04">2026-12-04</time><span>Facebook's cache: how a site shows billions of page views from memory without showing you stale data</span></a></li>
         <li><a href="#2026-12-03-apple-pay"><time datetime="2026-12-03">2026-12-03</time><span>Apple Pay: how you pay with your phone without the shop ever seeing your card number</span></a></li>
@@ -307,6 +308,84 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-06-vector-search-hnsw" data-topic="Vector databases and HNSW" data-domain="Databases" data-date="2026-12-06">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Databases</span>
+          <time datetime="2026-12-06">6 Dec 2026</time>
+          <span class="read"><span class="read-time">5</span> min read</span>
+        </div>
+        <h2 class="entry-title">Vector search: how an app finds "things that mean something similar" among millions of items without checking them all</h2>
+        <p class="lede">Search for "cozy cabin" and get photos of log homes that never use those words. Behind that is a database that finds the closest matches by meaning. The design challenge: comparing your query against every item is far too slow, so how do you find the nearest ones by looking at only a tiny fraction?</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Embedding</dt><dd>A list of numbers that a machine-learning model produces to describe the meaning of a text, image or song. Similar things get similar lists.</dd></div>
+            <div><dt>Vector</dt><dd>Just that list of numbers. You can think of it as a point in space with hundreds of directions instead of two or three.</dd></div>
+            <div><dt>Nearest neighbours</dt><dd>The stored items whose vectors are closest to your query's vector. Closest means most similar in meaning.</dd></div>
+            <div><dt>Approximate search</dt><dd>Finding results that are very likely the true closest ones, but not guaranteed, in exchange for being much faster.</dd></div>
+            <div><dt>Graph</dt><dd>A set of items (nodes) with links between some pairs of them. Here, each item links to a handful of similar items.</dd></div>
+            <div><dt>Recall</dt><dd>Of the truly closest items, the share that your search actually found. 100% means it missed nothing.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>First, a model turns every item into an <dfn class="term" title="A list of numbers describing the meaning of a text, image or song. Similar things get similar lists.">embedding</dfn>, a <dfn class="term" title="A list of numbers; a point in a space with many directions.">vector</dfn>. Your query goes through the same model. Now "find similar things" becomes "find the stored vectors closest to this one", which are its <dfn class="term" title="The stored items whose vectors are closest to the query's.">nearest neighbours</dfn>.</p>
+          <p>The honest way is to measure the distance to every single item and keep the smallest. That is perfectly correct and hopeless at scale. Spotify-sized or Pinterest-sized collections have millions to billions of items, and each distance involves hundreds of numbers.</p>
+          <p>So vector databases give up a little accuracy. This is <dfn class="term" title="Finding results that are very likely the closest ones, but not guaranteed, in return for speed.">approximate search</dfn>, and a popular method is called HNSW. Ahead of time, it links each item to a few of its most similar items, forming a <dfn class="term" title="Items with links between some pairs. Here each item links to a few similar ones.">graph</dfn>. To search, you start at some item, look at its linked friends, hop to whichever is closest to your query, and repeat until no friend is closer. You have walked "downhill" toward the answer, touching a few hundred items instead of millions.</p>
+          <p>One trick makes the walk fast. HNSW builds several layers. The top layer has only a few items with long links that jump across the whole collection. Each layer below has more items and shorter links. You take big strides at the top, then drop down a layer and refine, like zooming a map from country to street.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a search starts at the sparse top layer, hops toward the query, then drops to denser layers. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-06-vector-search-hnsw-d1-t 2026-12-06-vector-search-hnsw-d1-d">
+              <title id="2026-12-06-vector-search-hnsw-d1-t">Searching layer by layer toward the closest item</title>
+              <desc id="2026-12-06-vector-search-hnsw-d1-d">The search starts in a sparse top layer and makes a long hop toward the query. It then drops to a middle layer for a medium hop, and finally to the dense bottom layer where it takes a short hop to the closest item.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="20" width="200" height="70" rx="10"/><text class="d-text" x="110" y="50" text-anchor="middle">Top layer</text><text class="d-sub" x="110" y="72" text-anchor="middle">few items, long hops</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="280" y="115" width="200" height="70" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">Middle layer</text><text class="d-sub" x="380" y="167" text-anchor="middle">more items, medium hops</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="550" y="210" width="200" height="70" rx="10"/><text class="d-text" x="650" y="240" text-anchor="middle">Bottom layer</text><text class="d-sub" x="650" y="262" text-anchor="middle">every item, short hops</text></g>
+              <path class="d-edge" style="--i:1" d="M210 55 L280 150"/>
+              <path class="d-arrow" style="--i:1" d="M280 150 L269.8 141.3 L260.2 148.4 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M480 150 L550 245"/>
+              <path class="d-arrow" style="--i:3" d="M550 245 L539.8 236.3 L530.2 243.4 Z"/>
+              <text class="d-label" style="--i:1" x="110" y="130" text-anchor="middle">1. big jump toward the query</text>
+              <text class="d-label" style="--i:3" x="380" y="225" text-anchor="middle">2. drop down, refine</text>
+              <text class="d-label" style="--i:5" x="650" y="195" text-anchor="middle">3. finish with the closest items</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M210 55 L280 150 L480 150 L550 245"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Each layer narrows the search area, so the walk only visits a sliver of the collection.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>The exact answer is out of reach because of how these spaces behave. With hundreds of directions, the neat tricks that speed up searching in two or three dimensions (like sorting along one axis) stop helping; almost everything looks about equally far away. There is no known cheap shortcut that is both exact and fast.</p>
+          <p>So the real trade-off is speed against <dfn class="term" title="The share of the truly closest items that the search actually found.">recall</dfn>. The walk can occasionally get stuck and miss a better item that sat just out of view. Databases expose a knob (how many candidates to keep track of while walking): turn it up for better recall and slower searches, down for the opposite. The price on the other side is memory: the links must be kept in fast memory to hop quickly, and they sit on top of the vectors themselves.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">When exact is too slow, a very good guess that is fast beats a perfect answer that arrives too late.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the idea of embeddings plus a layered nearest-neighbour graph; HNSW comes from Malkov and Yashunin's paper. HNSW is one popular method among several (others compress vectors or split them into clusters first), and which one a given product uses varies. I also believe deleting or updating items in these graphs is awkward, since links through a removed item must be repaired, but I haven't verified how each database handles it.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Search results by meaning can differ slightly between runs or settings.</strong> The walk is approximate, so a faster setting may skip an item that a slower one would find.</li>
+            <li><strong>Adding millions of items to a vector index takes a while and a lot of RAM.</strong> Each new item has to find its own neighbours and be wired into the graph, and the graph lives in memory.</li>
+            <li><strong>Chatbots that "look up your documents" first use this.</strong> Your question and the document chunks are all embeddings, so fetching the most relevant chunks is a nearest-neighbour search.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Malkov and Yashunin, "Efficient and robust approximate nearest neighbor search using Hierarchical Navigable Small World graphs" (2016/2018). Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-05-io-uring" data-topic="Linux io_uring" data-domain="OS/runtime internals" data-date="2026-12-05">
       <header class="entry-head">
         <div class="entry-meta">
