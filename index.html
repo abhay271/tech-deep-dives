@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-07-mqtt"><time datetime="2026-12-07">2026-12-07</time><span>MQTT: how a smart light bulb or a chat app keeps a connection open on a weak signal and almost no battery</span></a></li>
         <li><a href="#2026-12-06-vector-search-hnsw"><time datetime="2026-12-06">2026-12-06</time><span>Vector search: how an app finds things that mean something similar among millions of items without checking them all</span></a></li>
         <li><a href="#2026-12-05-io-uring"><time datetime="2026-12-05">2026-12-05</time><span>io_uring: how Linux lets a busy server do thousands of file and network jobs without asking the kernel one at a time</span></a></li>
         <li><a href="#2026-12-04-facebook-memcache"><time datetime="2026-12-04">2026-12-04</time><span>Facebook's cache: how a site shows billions of page views from memory without showing you stale data</span></a></li>
@@ -308,6 +309,87 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-07-mqtt" data-topic="MQTT" data-domain="Protocols" data-date="2026-12-07">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Protocols</span>
+          <time datetime="2026-12-07">7 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">MQTT: how a smart light bulb or a chat app keeps a connection open on a weak signal and almost no battery</h2>
+        <p class="lede">A smart thermostat, a delivery truck's tracker and a phone's chat app all need to receive messages the moment they are sent, over bad networks, without draining the battery. Normal web requests are too chatty for that. MQTT is a deliberately tiny protocol built for exactly this problem.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Broker</dt><dd>A server in the middle that receives every message and passes it on to whoever wants it. Devices only ever talk to the broker, never to each other.</dd></div>
+            <div><dt>Publish / subscribe</dt><dd>Senders publish a message under a label. Receivers subscribe to labels they care about. Neither side knows the other exists.</dd></div>
+            <div><dt>Topic</dt><dd>The label a message is published under, written like a path, for example <code>home/kitchen/temperature</code>.</dd></div>
+            <div><dt>Keep-alive</dt><dd>A tiny "I'm still here" message sent now and then, so each side can tell when the other has silently vanished.</dd></div>
+            <div><dt>QoS (quality of service)</dt><dd>How hard the protocol tries to make sure a message arrives. You pick a level per message.</dd></div>
+            <div><dt>Last will</dt><dd>A message you give the broker in advance, which it sends out for you if your device disappears without saying goodbye.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Imagine a temperature sensor in a greenhouse. Three things want its readings: a dashboard, an alarm and a logger. If the sensor had to connect to each of them, it would need to know their addresses and keep three connections alive on a weak signal. That is wasteful for a device with a coin battery.</p>
+          <p>MQTT uses <dfn class="term" title="Senders publish messages under a label; receivers subscribe to labels. Neither knows about the other.">publish/subscribe</dfn> instead. The sensor opens <em>one</em> long-lived connection to a <dfn class="term" title="The server in the middle that receives all messages and forwards them to subscribers.">broker</dfn> and publishes each reading under a <dfn class="term" title="A path-like label for a message, such as greenhouse/bed1/temperature.">topic</dfn>. The dashboard, alarm and logger each connect to the broker too and subscribe to that topic. The broker copies each message to everyone subscribed. Subscribers can use wildcards, such as "everything under <code>greenhouse/</code>", so adding a fourth listener needs no change to the sensor.</p>
+          <p>The second choice is staying small. MQTT messages have a header of just a couple of bytes, and the connection stays open, so there is no repeated handshake or bulky headers like in a web request. Every so often the device sends a <dfn class="term" title="A tiny 'still here' message so each side can detect that the other has silently gone.">keep-alive</dfn> ping, which is how the broker notices a device that dropped off a dead network.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a sensor publishes to a broker, which forwards the message to two subscribers. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-07-mqtt-d1-t 2026-12-07-mqtt-d1-d">
+              <title id="2026-12-07-mqtt-d1-t">One publisher, one broker, many subscribers</title>
+              <desc id="2026-12-07-mqtt-d1-d">A sensor publishes a message under a topic to a broker over one connection. The broker forwards a copy to each of two subscribers, a dashboard and an alarm.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="115" width="170" height="70" rx="10"/><text class="d-text" x="95" y="145" text-anchor="middle">Sensor</text><text class="d-sub" x="95" y="167" text-anchor="middle">publishes</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="295" y="115" width="170" height="70" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">Broker</text><text class="d-sub" x="380" y="167" text-anchor="middle">copies to subscribers</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="580" y="30" width="170" height="70" rx="10"/><text class="d-text" x="665" y="60" text-anchor="middle">Dashboard</text><text class="d-sub" x="665" y="82" text-anchor="middle">subscribed</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="580" y="200" width="170" height="70" rx="10"/><text class="d-text" x="665" y="230" text-anchor="middle">Alarm</text><text class="d-sub" x="665" y="252" text-anchor="middle">subscribed</text></g>
+              <path class="d-edge" style="--i:1" d="M180 150 L295 150"/>
+              <path class="d-arrow" style="--i:1" d="M295 150 L283 143 L283 157 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M465 135 L580 65"/>
+              <path class="d-arrow" style="--i:3" d="M580 65 L572.5 76.9 L565.2 64.9 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M465 165 L580 235"/>
+              <path class="d-arrow" style="--i:3" d="M580 235 L565.2 235.1 L572.5 223.1 Z"/>
+              <text class="d-label" style="--i:1" x="237" y="135" text-anchor="middle">1. topic + reading</text>
+              <text class="d-label" style="--i:3" x="535" y="160" text-anchor="middle">2. a copy each</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M180 150 L295 150 L380 150 L465 135 L580 65"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M180 150 L295 150 L380 150 L465 165 L580 235"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The sensor holds a single connection and never learns who is listening.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>MQTT was created in the late 1990s to monitor oil pipelines over slow, expensive satellite links. The constraints were the same ones phones and sensors still have: tiny bandwidth, connections that drop, and devices that can't afford to waste power. Each design choice answers one of those.</p>
+          <p>Because connections drop all the time, MQTT lets you choose how carefully each message is delivered, the <dfn class="term" title="A per-message setting for how hard the protocol tries to make sure the message arrives.">QoS</dfn> level. Level 0 is "send once and forget", fine for a temperature reading that will be replaced in a second. Level 1 means "keep resending until acknowledged", so it arrives at least once, possibly twice. Level 2 adds extra handshaking so it arrives exactly once, which costs more traffic. Cheap where you can afford loss, careful where you can't.</p>
+          <p>Disappearing is also normal, so a client can leave a <dfn class="term" title="A message handed to the broker in advance, which it publishes for you if you vanish without saying goodbye.">last will</dfn> with the broker, such as "kitchen-sensor: offline". If the keep-alives stop, the broker publishes it, and the dashboard learns the device died without anyone having to guess.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">When the network is the unreliable part, the protocol has to treat dropping off as an ordinary event, not an error.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the publish/subscribe design, topics, keep-alives, the three QoS levels and last will. I recall that Facebook Messenger's mobile app used MQTT around 2011 to save battery and bandwidth, but I haven't re-checked that and I don't know if it still does. Exact header sizes and the pipeline origin story are from memory.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Smart-home gadgets react instantly even though they sit behind your router.</strong> They connect <em>out</em> to a broker and keep that connection open, so messages can flow in without anyone needing to reach into your home network.</li>
+            <li><strong>A device can show "offline" within a minute or two of losing power.</strong> The broker stops hearing keep-alives and then publishes the device's last will.</li>
+            <li><strong>A newly opened dashboard can show a current value immediately.</strong> The broker can keep the latest message on a topic (a "retained" message) and hand it to anyone who subscribes later.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: the MQTT specification (OASIS, version 3.1.1 and 5.0). Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-06-vector-search-hnsw" data-topic="Vector databases and HNSW" data-domain="Databases" data-date="2026-12-06">
       <header class="entry-head">
         <div class="entry-meta">
