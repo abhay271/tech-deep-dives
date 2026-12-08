@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-08-totp-authenticator"><time datetime="2026-12-08">2026-12-08</time><span>Authenticator apps: how a 6-digit code on your phone proves it's you, with no internet connection at all</span></a></li>
         <li><a href="#2026-12-07-mqtt"><time datetime="2026-12-07">2026-12-07</time><span>MQTT: how a smart light bulb or a chat app keeps a connection open on a weak signal and almost no battery</span></a></li>
         <li><a href="#2026-12-06-vector-search-hnsw"><time datetime="2026-12-06">2026-12-06</time><span>Vector search: how an app finds things that mean something similar among millions of items without checking them all</span></a></li>
         <li><a href="#2026-12-05-io-uring"><time datetime="2026-12-05">2026-12-05</time><span>io_uring: how Linux lets a busy server do thousands of file and network jobs without asking the kernel one at a time</span></a></li>
@@ -309,6 +310,91 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-08-totp-authenticator" data-topic="Authenticator app codes (TOTP)" data-domain="Consumer apps" data-date="2026-12-08">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Consumer apps</span>
+          <time datetime="2026-12-08">8 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Authenticator apps: how a 6-digit code on your phone proves it's you, with no internet connection at all</h2>
+        <p class="lede">When you log in to your bank or GitHub, they ask for a six-digit code that changes every half minute. Your phone can show it in airplane mode, yet the website somehow knows what it should be. How do two machines that never talk agree on the same random-looking number?</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Shared secret</dt><dd>A long random value that only your phone and the website know. Everything else about the code is public.</dd></div>
+            <div><dt>Hash function</dt><dd>A scrambling machine: you feed it any input and get a fixed-size jumble back. The same input always gives the same jumble, but you can't work backwards from the jumble to the input.</dd></div>
+            <div><dt>HMAC</dt><dd>A hash function that also mixes in a secret key. Without the key you can't produce the right output, even if you know the input.</dd></div>
+            <div><dt>TOTP (time-based one-time password)</dt><dd>The standard way to turn a shared secret and the current time into a short code that is only valid briefly.</dd></div>
+            <div><dt>Clock drift</dt><dd>Two clocks slowly disagreeing about what time it is. Small drift is normal.</dd></div>
+            <div><dt>Phishing</dt><dd>Tricking you into typing your login details into a fake copy of a real website.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>When you turn on two-step login, the website shows you a QR code. You scan it with an authenticator app. That QR code is the whole setup: it contains a <dfn class="term" title="A long random value known only to your phone and the website.">shared secret</dfn>, a random string that now lives on both your phone and the website's server. This is the only moment the two sides ever communicate for this purpose.</p>
+          <p>After that, each side works alone. Both take the current time, rounded down to a 30-second slot, and combine it with the secret using an <dfn class="term" title="A hash function that also mixes in a secret key, so only someone with the key can produce the right output.">HMAC</dfn>. The result is a long jumble, which gets chopped down to six digits. Because both sides have the same secret and the same time slot, they get the same six digits. Thirty seconds later the slot changes and so does the code. This recipe is called <dfn class="term" title="Time-based one-time password: a short code derived from a shared secret and the current time slot.">TOTP</dfn> and is written down in RFC 6238.</p>
+          <p>When you log in, you type the digits. The server does the same calculation itself and checks that they match. Nothing travelled from the phone to the server except what you typed.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: phone and server each combine the shared secret with the clock to get the same code. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-08-totp-authenticator-d1-t 2026-12-08-totp-authenticator-d1-d">
+              <title id="2026-12-08-totp-authenticator-d1-t">Phone and server compute the same code independently</title>
+              <desc id="2026-12-08-totp-authenticator-d1-d">The phone and the server each hold the same shared secret and each read their own clock. Each computes a six-digit code. You read the code from the phone and type it into the website, where the server compares it with its own.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="30" width="190" height="70" rx="10"/><text class="d-text" x="105" y="60" text-anchor="middle">Phone</text><text class="d-sub" x="105" y="82" text-anchor="middle">secret + its clock</text></g>
+              <g class="d-node" style="--i:0"><rect x="10" y="200" width="190" height="70" rx="10"/><text class="d-text" x="105" y="230" text-anchor="middle">Server</text><text class="d-sub" x="105" y="252" text-anchor="middle">secret + its clock</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="30" width="170" height="70" rx="10"/><text class="d-text" x="385" y="60" text-anchor="middle">Code 482913</text><text class="d-sub" x="385" y="82" text-anchor="middle">shown on screen</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="200" width="170" height="70" rx="10"/><text class="d-text" x="385" y="230" text-anchor="middle">Code 482913</text><text class="d-sub" x="385" y="252" text-anchor="middle">worked out privately</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="570" y="115" width="180" height="70" rx="10"/><text class="d-text" x="660" y="145" text-anchor="middle">You</text><text class="d-sub" x="660" y="167" text-anchor="middle">type the digits in</text></g>
+              <path class="d-edge" style="--i:1" d="M200 65 L300 65"/>
+              <path class="d-arrow" style="--i:1" d="M300 65 L288 58 L288 72 Z"/>
+              <path class="d-edge" style="--i:1" d="M200 235 L300 235"/>
+              <path class="d-arrow" style="--i:1" d="M300 235 L288 228 L288 242 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M470 65 L570 135"/>
+              <path class="d-arrow" style="--i:3" d="M570 135 L555.5 131.6 L563.7 120.2 Z"/>
+              <path class="d-edge accent" style="--i:5" d="M660 185 L660 235 L470 235"/>
+              <path class="d-arrow" style="--i:5" d="M470 235 L482 228 L482 242 Z"/>
+              <text class="d-label" style="--i:1" x="250" y="52" text-anchor="middle">1. compute</text>
+              <text class="d-label" style="--i:3" x="535" y="85" text-anchor="middle">2. read</text>
+              <text class="d-label" style="--i:5" x="600" y="222" text-anchor="middle">3. server compares</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M200 65 L300 65 L385 65 L470 65 L570 135 L660 150 L660 235 L470 235"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The two sides never exchange the code directly. They only agree because they started from the same secret and the same time.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Passwords have one big flaw: if someone steals yours, they can use it forever from anywhere. A code that is only valid for about 30 seconds, and can't be guessed without the secret, makes a stolen password much less useful on its own.</p>
+          <p>Sending the codes by text message would also work, but texts cost money, need phone signal and can be intercepted or redirected by attackers who trick a phone company. TOTP needs no network on the phone at all. The cost is that the server must be able to repeat the calculation, so it has to store your secret in a readable form. It can't just keep a one-way scrambled copy like it does with passwords. That makes the server's secret database a very valuable thing to protect.</p>
+          <p>Clocks are the other trade-off. Phone and server never agree to the exact second, so servers usually accept the slot just before and just after the current one. If your phone's clock is wrong by minutes, codes get rejected, which is why many apps have a "sync time" option.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">The code isn't sent anywhere to be checked. Both sides simply calculate it again.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the overall scheme: a shared secret from a QR code, a 30-second time slot, HMAC, six digits (RFC 6238, built on RFC 4226). The hash used by default in most apps is SHA-1, but stronger ones are allowed by the standard. How many slots a given site tolerates for drift varies, and I don't know what any specific site uses. I believe Google Authenticator added optional cloud backup of secrets in 2023, but I didn't re-check the details.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>The app works in airplane mode.</strong> It only needs the stored secret and the phone's clock, never a network.</li>
+            <li><strong>Switching phones means setting everything up again.</strong> The secret lives only on the old phone (and on the server). Sites give you backup codes or a fresh QR code so you can re-enrol, and some apps now offer encrypted backup of the secrets.</li>
+            <li><strong>A code that's "almost expired" sometimes fails.</strong> By the time you type it, the slot may have rolled over, or your clock may be a few seconds off from the server's.</li>
+            <li><strong>Fake login pages can still beat it.</strong> If you type the code into a lookalike site, the attacker can pass it to the real site within seconds. TOTP is <dfn class="term" title="Tricking you into entering your details on a fake copy of a real site.">phishing</dfn>-resistant only in the sense that the code can't be reused later; stronger methods like passkeys tie the login to the real website's address.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: RFC 6238 (TOTP) and RFC 4226 (HOTP). Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-07-mqtt" data-topic="MQTT" data-domain="Protocols" data-date="2026-12-07">
       <header class="entry-head">
         <div class="entry-meta">
