@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-09-nix"><time datetime="2026-12-09">2026-12-09</time><span>Nix: how a package manager can let two versions of the same program live side by side and undo any install instantly</span></a></li>
         <li><a href="#2026-12-08-totp-authenticator"><time datetime="2026-12-08">2026-12-08</time><span>Authenticator apps: how a 6-digit code on your phone proves it's you, with no internet connection at all</span></a></li>
         <li><a href="#2026-12-07-mqtt"><time datetime="2026-12-07">2026-12-07</time><span>MQTT: how a smart light bulb or a chat app keeps a connection open on a weak signal and almost no battery</span></a></li>
         <li><a href="#2026-12-06-vector-search-hnsw"><time datetime="2026-12-06">2026-12-06</time><span>Vector search: how an app finds things that mean something similar among millions of items without checking them all</span></a></li>
@@ -310,6 +311,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-09-nix" data-topic="Nix package manager" data-domain="Dev tools" data-date="2026-12-09">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Dev tools</span>
+          <time datetime="2026-12-09">9 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Nix: how a package manager can let two versions of the same program live side by side and undo any install instantly</h2>
+        <p class="lede">Every developer has hit "it works on my machine". Project A needs one version of a library, project B needs another, and a normal system keeps only one copy in a shared folder like <code>/usr/lib</code>. Nix is a package manager that solves this by refusing to share folders at all.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Package manager</dt><dd>A tool that downloads programs and libraries and puts them on your computer, such as <code>apt</code> or <code>npm</code>.</dd></div>
+            <div><dt>Dependency</dt><dd>Another piece of software that a program needs in order to run or be built.</dd></div>
+            <div><dt>Hash</dt><dd>A short fingerprint computed from some data. If even one byte of the data changes, the fingerprint changes completely.</dd></div>
+            <div><dt>Derivation</dt><dd>Nix's name for a complete recipe: which source code, which dependencies, which build commands. It is the input to a build.</dd></div>
+            <div><dt>Symlink</dt><dd>A small file that just points to another file or folder, so one name can be redirected somewhere else.</dd></div>
+            <div><dt>Binary cache</dt><dd>A server that stores already-built results, so you can download them instead of building them yourself.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>On a typical Linux machine, installing a program drops files into shared folders. Install a newer version of a library and every program that used the old one now runs against the new one. Sometimes that breaks things, and it is hard to undo.</p>
+          <p><a href="https://nixos.org/" rel="noopener">Nix</a> does something different. Every package lives in its own folder under <code>/nix/store</code>, and the folder name starts with a <dfn class="term" title="A short fingerprint of some data; any change to the data gives a totally different fingerprint.">hash</dfn>, for example <code>/nix/store/&lt;hash&gt;-python-3.12</code>. That hash is computed from <em>everything</em> that went into building the package: the source code, the build commands, and the exact hashes of all its <dfn class="term" title="Other software that a program needs to be built or run.">dependencies</dfn>. This complete recipe is called a <dfn class="term" title="Nix's full build recipe: exact source, exact dependencies and build steps.">derivation</dfn>.</p>
+          <p>So two versions of the same library simply get two different folders, and they never collide. A program is built pointing at the exact folders it needs, so it can't accidentally pick up a different version. Your "installed programs" are then just a set of <dfn class="term" title="A small file that points to another file or folder.">symlinks</dfn> that point into the store. Changing what is installed means switching which symlinks you use, and the old set still exists, so rolling back is nearly instant.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a recipe is hashed into a store folder, and two projects point at different versions. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-09-nix-d1-t 2026-12-09-nix-d1-d">
+              <title id="2026-12-09-nix-d1-t">Two projects use two versions of the same library from the store</title>
+              <desc id="2026-12-09-nix-d1-d">Project A points to a store folder for version 1 of a library. Project B points to a different store folder for version 2. Both folders exist side by side, with different hashes in their names.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="30" width="170" height="70" rx="10"/><text class="d-text" x="95" y="60" text-anchor="middle">Project A</text><text class="d-sub" x="95" y="82" text-anchor="middle">wants lib 1</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="200" width="170" height="70" rx="10"/><text class="d-text" x="95" y="230" text-anchor="middle">Project B</text><text class="d-sub" x="95" y="252" text-anchor="middle">wants lib 2</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="420" y="30" width="330" height="70" rx="10"/><text class="d-text" x="585" y="60" text-anchor="middle">/nix/store/k3f9…-lib-1</text><text class="d-sub" x="585" y="82" text-anchor="middle">its own folder</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="420" y="200" width="330" height="70" rx="10"/><text class="d-text" x="585" y="230" text-anchor="middle">/nix/store/q7m2…-lib-2</text><text class="d-sub" x="585" y="252" text-anchor="middle">a different folder</text></g>
+              <path class="d-edge" style="--i:1" d="M180 65 L420 65"/>
+              <path class="d-arrow" style="--i:1" d="M420 65 L408 58 L408 72 Z"/>
+              <path class="d-edge" style="--i:1" d="M180 235 L420 235"/>
+              <path class="d-arrow" style="--i:1" d="M420 235 L408 228 L408 242 Z"/>
+              <text class="d-label" style="--i:3" x="300" y="55" text-anchor="middle">points to</text>
+              <text class="d-label" style="--i:3" x="300" y="225" text-anchor="middle">points to</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M180 65 L420 65"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M180 235 L420 235"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Different versions never fight over one shared folder, because the hash makes each folder name unique.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>The idea comes from a PhD thesis by Eelco Dolstra in the mid-2000s. The goal was <em>reproducible</em> builds: the same recipe should give the same result on any machine. That only works if nothing outside the recipe can leak in. So Nix runs each build in a restricted sandbox, where the only things visible are the declared dependencies. If you forgot to declare one, the build fails loudly instead of quietly working on your laptop and breaking on a colleague's.</p>
+          <p>A useful side effect: because the folder name is a fingerprint of the recipe, Nix can ask a <dfn class="term" title="A server holding pre-built results, so you can download instead of compiling.">binary cache</dfn> "do you already have the result for this exact hash?" If yes, it downloads it. If no, it builds it. Same recipe, same answer, so a download is safe to trust.</p>
+          <p>The trade-offs are real. Everything lives in an unusual layout, so many programs that assume files are in <code>/usr/lib</code> need patching. Old store folders pile up until you run garbage collection. And the Nix language and its concepts take a while to learn.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">If the folder name is a fingerprint of the whole recipe, two different setups can never be mistaken for each other.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the store layout, hashes derived from inputs, sandboxed builds, symlink-based profiles with rollback, and binary caches. Whether builds are bit-for-bit identical in practice varies by package, so "reproducible" is the goal more than a guarantee. The thesis year and exact hash format are from memory and I didn't re-check them.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Rollbacks take a moment.</strong> The previous version is still in the store, so going back just means pointing the symlinks at it again.</li>
+            <li><strong>A project can pin its whole toolchain in one file.</strong> Since every dependency is named by hash, a teammate or a build server gets exactly the same tools, not "whatever is installed".</li>
+            <li><strong>The first build is slow and the next one is not.</strong> Results are looked up by hash, so anything already built or cached is reused instead of rebuilt.</li>
+            <li><strong>Disk usage keeps growing.</strong> Old versions are never overwritten, so they stay until you clean up unused store folders.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Nix documentation (nixos.org) and E. Dolstra's thesis "The Purely Functional Software Deployment Model". Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-08-totp-authenticator" data-topic="Authenticator app codes (TOTP)" data-domain="Consumer apps" data-date="2026-12-08">
       <header class="entry-head">
         <div class="entry-meta">
