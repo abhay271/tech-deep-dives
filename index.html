@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-10-retry-backoff"><time datetime="2026-12-10">2026-12-10</time><span>Retries and circuit breakers: why a small outage at a big service can snowball, and how apps stop themselves from making it worse</span></a></li>
         <li><a href="#2026-12-09-nix"><time datetime="2026-12-09">2026-12-09</time><span>Nix: how a package manager can let two versions of the same program live side by side and undo any install instantly</span></a></li>
         <li><a href="#2026-12-08-totp-authenticator"><time datetime="2026-12-08">2026-12-08</time><span>Authenticator apps: how a 6-digit code on your phone proves it's you, with no internet connection at all</span></a></li>
         <li><a href="#2026-12-07-mqtt"><time datetime="2026-12-07">2026-12-07</time><span>MQTT: how a smart light bulb or a chat app keeps a connection open on a weak signal and almost no battery</span></a></li>
@@ -311,6 +312,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-10-retry-backoff" data-topic="Retries, backoff and circuit breakers" data-domain="Infra" data-date="2026-12-10">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Infra</span>
+          <time datetime="2026-12-10">10 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Retries and circuit breakers: why a small outage at a big service can snowball, and how apps stop themselves from making it worse</h2>
+        <p class="lede">When one server in a big app has a bad moment, the obvious fix is "just try again". But when millions of clients all try again at once, the retries themselves can keep the server down. Large systems need rules for when, and whether, to retry.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Retry</dt><dd>Sending the same request again after it failed or timed out.</dd></div>
+            <div><dt>Backoff</dt><dd>Waiting longer after each failed attempt before trying again, for example 1 second, then 2, then 4.</dd></div>
+            <div><dt>Jitter</dt><dd>A bit of randomness added to a wait time, so different clients don't all wake up at the same instant.</dd></div>
+            <div><dt>Overload</dt><dd>When a server receives more work than it can finish, so everything gets slower and some requests fail.</dd></div>
+            <div><dt>Circuit breaker</dt><dd>A piece of code that notices a service keeps failing and stops sending it requests for a while, failing fast instead.</dd></div>
+            <div><dt>Idempotent</dt><dd>Safe to do twice: repeating the request gives the same result as doing it once. "Look up my profile" is; "charge my card" is not unless it is built to be.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Imagine a payments service that normally handles its load comfortably, then slows down for a few seconds. Every app calling it sees timeouts and sends the request again. Now the service is getting its normal traffic <em>plus</em> a wave of repeats, which makes it even slower, which causes more timeouts and more repeats. A short hiccup turns into a long outage. This is often called a retry storm.</p>
+          <p>The standard defence has three parts. First, <dfn class="term" title="Waiting longer after each failed attempt before trying again.">backoff</dfn>: wait longer after each failure, so a struggling server gets breathing room. Second, <dfn class="term" title="A bit of randomness added to a wait time so clients don't all retry at the same moment.">jitter</dfn>: add randomness to the wait. Without it, a thousand clients that failed together will all retry together, again and again, in sharp spikes. Third, a cap: give up after a few attempts, or after a fixed time budget, and tell the user honestly that it failed.</p>
+          <p>On top of that, many systems add a <dfn class="term" title="Code that stops sending requests to a service that keeps failing, and fails fast instead.">circuit breaker</dfn>. It sits in the calling app and counts recent failures. When too many happen, the breaker "opens": for a while, calls to that service fail immediately without even being sent. After a pause it lets a few test requests through. If they succeed, it closes again and normal traffic resumes.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a circuit breaker moves between closed, open and testing states. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-10-retry-backoff-d1-t 2026-12-10-retry-backoff-d1-d">
+              <title id="2026-12-10-retry-backoff-d1-t">The three states of a circuit breaker</title>
+              <desc id="2026-12-10-retry-backoff-d1-d">A breaker starts closed and lets requests through. After too many failures it opens and rejects requests immediately. After a pause it goes to testing, where a few requests are allowed. If they succeed it closes again; if they fail it opens again.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="115" width="200" height="70" rx="10"/><text class="d-text" x="110" y="145" text-anchor="middle">Closed</text><text class="d-sub" x="110" y="167" text-anchor="middle">requests go through</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="280" y="20" width="200" height="70" rx="10"/><text class="d-text" x="380" y="50" text-anchor="middle">Open</text><text class="d-sub" x="380" y="72" text-anchor="middle">fail fast, send nothing</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="550" y="115" width="200" height="70" rx="10"/><text class="d-text" x="650" y="145" text-anchor="middle">Testing</text><text class="d-sub" x="650" y="167" text-anchor="middle">a few trial requests</text></g>
+              <path class="d-edge" style="--i:1" d="M210 130 L280 70"/>
+              <path class="d-arrow" style="--i:1" d="M280 70 L266 74 L275 85 Z"/>
+              <path class="d-edge" style="--i:3" d="M480 70 L550 130"/>
+              <path class="d-arrow" style="--i:3" d="M550 130 L544 117 L534 126 Z"/>
+              <path class="d-edge accent" style="--i:5" d="M550 170 L210 170"/>
+              <path class="d-arrow" style="--i:5" d="M210 170 L222 163 L222 177 Z"/>
+              <text class="d-label" style="--i:1" x="195" y="70" text-anchor="middle">too many failures</text>
+              <text class="d-label" style="--i:3" x="565" y="70" text-anchor="middle">after a pause</text>
+              <text class="d-label" style="--i:5" x="380" y="200" text-anchor="middle">trial requests succeed</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M210 130 L280 70 L380 55 L480 70 L550 130 L650 150 L550 170 L210 170"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>While the breaker is open, the sick service gets no traffic at all, which is exactly what it needs to recover.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Retries are genuinely useful: many failures are brief, like a dropped connection or one server restarting, and a second attempt works. The trouble is that a retry adds load exactly when the system has the least room for it. If every layer in a long chain of services retries three times, one user click can turn into dozens of requests at the bottom. So well-run systems often limit retries to one layer, or cap them as a fraction of normal traffic.</p>
+          <p>Failing fast has a cost too: while a breaker is open, some requests that might have worked are rejected. Teams accept that, and often show a fallback, like cached or default content, instead of an error. Retrying also needs care for actions like payments. Repeating a request that isn't <dfn class="term" title="Safe to do twice: the second attempt has the same effect as one.">idempotent</dfn> could charge someone twice, so those requests usually carry a unique key the server uses to spot repeats.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">A retry is extra work sent to a system that is already struggling, so it has to be rationed.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the general pattern: exponential backoff with jitter, retry limits, and the closed, open and half-open breaker states. Cloud SDKs and frameworks differ in their defaults and exact thresholds, so I haven't quoted any specific numbers. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Apps sometimes show an instant error during an outage.</strong> That can be a breaker that is open: it fails fast on purpose instead of making you wait on a service known to be down.</li>
+            <li><strong>Outages often recover in waves, not all at once.</strong> Breakers reopen after pauses and let in trial traffic gradually, so the service isn't hit by everyone at the moment it comes back.</li>
+            <li><strong>"Try again in a few seconds" is real advice.</strong> Backoff means an immediate retry is the least likely to help and the most likely to add load.</li>
+            <li><strong>A shopping site might show a page without recommendations.</strong> When a non-essential service is failing, the app falls back to a default rather than breaking the whole page.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: AWS Architecture Blog, "Exponential Backoff and Jitter"; Google SRE book, chapter on handling overload; Martin Fowler's "CircuitBreaker" article. Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-09-nix" data-topic="Nix package manager" data-domain="Dev tools" data-date="2026-12-09">
       <header class="entry-head">
         <div class="entry-meta">
