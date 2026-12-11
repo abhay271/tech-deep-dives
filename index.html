@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-11-fork-cow"><time datetime="2026-12-11">2026-12-11</time><span>fork() and copy-on-write: how a database can snapshot gigabytes of memory in a blink while still serving requests</span></a></li>
         <li><a href="#2026-12-10-retry-backoff"><time datetime="2026-12-10">2026-12-10</time><span>Retries and circuit breakers: why a small outage at a big service can snowball, and how apps stop themselves from making it worse</span></a></li>
         <li><a href="#2026-12-09-nix"><time datetime="2026-12-09">2026-12-09</time><span>Nix: how a package manager can let two versions of the same program live side by side and undo any install instantly</span></a></li>
         <li><a href="#2026-12-08-totp-authenticator"><time datetime="2026-12-08">2026-12-08</time><span>Authenticator apps: how a 6-digit code on your phone proves it's you, with no internet connection at all</span></a></li>
@@ -312,6 +313,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-11-fork-cow" data-topic="fork() and copy-on-write" data-domain="OS/runtime internals" data-date="2026-12-11">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">OS/runtime internals</span>
+          <time datetime="2026-12-11">11 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">fork() and copy-on-write: how a database can take a snapshot of gigabytes of memory in a blink while still serving requests</h2>
+        <p class="lede">Redis keeps its data in memory, and sometimes it needs to save a full copy to disk. Writing many gigabytes takes a while, and the data keeps changing during that time. The operating system has a trick that makes this cheap: it "copies" memory without actually copying it.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Process</dt><dd>A running program, with its own private view of memory. One process cannot see another's memory.</dd></div>
+            <div><dt>fork()</dt><dd>A Unix system call that creates a new process which is a near-identical twin of the one that called it, starting from the same point in the code.</dd></div>
+            <div><dt>Page</dt><dd>A small fixed-size chunk of memory (commonly 4 KB) that the operating system tracks as one unit.</dd></div>
+            <div><dt>Page table</dt><dd>A lookup table the OS keeps for each process, mapping the process's memory addresses to real locations in RAM.</dd></div>
+            <div><dt>Copy-on-write</dt><dd>A shortcut where two users share the same data and a private copy is only made at the moment one of them changes it.</dd></div>
+            <div><dt>Snapshot</dt><dd>A frozen copy of data as it was at one instant, even if the live data keeps changing afterwards.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say a Redis server holds 20 GB of data and you want a backup file. If it simply writes the data out while still accepting changes, the file could mix old and new values and be inconsistent. If it stops serving everyone until the write finishes, the app freezes for a long time. Neither is acceptable.</p>
+          <p>Redis instead calls <dfn class="term" title="A Unix system call that creates a near-identical twin of the current process.">fork()</dfn>. The OS creates a second <dfn class="term" title="A running program with its own private view of memory.">process</dfn>, the child, that sees exactly the same data as the parent at that instant. The child quietly writes its view of the data to disk and exits. The parent carries on serving requests the whole time. The child's view never changes, so the file is a clean <dfn class="term" title="A frozen copy of data as it was at one instant.">snapshot</dfn>.</p>
+          <p>The obvious worry is that copying 20 GB of memory should take seconds and double the memory used. It doesn't, because of <dfn class="term" title="Two users share the same data, and a private copy is made only when one of them changes it.">copy-on-write</dfn>. Memory is tracked in small chunks called <dfn class="term" title="A small fixed-size chunk of memory, commonly 4 KB, tracked by the OS as one unit.">pages</dfn>. On fork, the OS copies only the <dfn class="term" title="The OS's lookup table that maps a process's memory addresses to real RAM.">page table</dfn>, the list saying which page is where, not the pages themselves. Parent and child now point at the same physical memory, and the OS marks every page read-only.</p>
+          <p>When the parent later changes a value, the CPU raises a fault because the page is read-only. The OS then copies just that one page, gives the parent the private copy to modify, and lets the child keep the original. Only pages that actually change during the snapshot ever get duplicated.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: after fork, parent and child share memory pages until the parent writes to one. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-11-fork-cow-d1-t 2026-12-11-fork-cow-d1-d">
+              <title id="2026-12-11-fork-cow-d1-t">Parent and child sharing memory after fork</title>
+              <desc id="2026-12-11-fork-cow-d1-d">Parent and child processes both point at the same memory pages. When the parent writes to one page, the OS makes a private copy of only that page for the parent. The child keeps the original page.</desc>
+              <g class="d-node accent" style="--i:0"><rect x="20" y="20" width="200" height="60" rx="10"/><text class="d-text" x="120" y="55" text-anchor="middle">Parent (serving)</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="20" y="220" width="200" height="60" rx="10"/><text class="d-text" x="120" y="255" text-anchor="middle">Child (saving)</text></g>
+              <g class="d-node" style="--i:2"><rect x="400" y="110" width="160" height="80" rx="10"/><text class="d-text" x="480" y="145" text-anchor="middle">Shared pages</text><text class="d-sub" x="480" y="167" text-anchor="middle">one copy in RAM</text></g>
+              <g class="d-node accent" style="--i:4"><rect x="600" y="20" width="150" height="60" rx="10"/><text class="d-text" x="675" y="45" text-anchor="middle">Private copy</text><text class="d-sub" x="675" y="65" text-anchor="middle">only the changed page</text></g>
+              <path class="d-edge" style="--i:1" d="M220 50 L400 130"/>
+              <path class="d-arrow" style="--i:1" d="M400 130 L386 131 L392 118 Z"/>
+              <path class="d-edge" style="--i:1" d="M220 250 L400 170"/>
+              <path class="d-arrow" style="--i:1" d="M400 170 L388 182 L382 169 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M560 130 L600 60"/>
+              <path class="d-arrow" style="--i:3" d="M600 60 L588 68 L598 74 Z"/>
+              <text class="d-label" style="--i:3" x="650" y="130" text-anchor="middle">parent writes: OS copies that page</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M220 50 L400 130 L480 150 L560 130 L600 60"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Right after fork nothing is copied except the lookup table. A page is duplicated only when someone writes to it.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>The constraint is that a consistent snapshot of a big, busy data set needs a frozen view, and freezing everything for seconds is too disruptive. Copy-on-write gets the frozen view almost for free: the cost of fork is roughly proportional to the size of the page table, not the data, and the extra memory used is only as large as the amount of data that changes while the child works.</p>
+          <p>The trade-off is in that last part. If the app is write-heavy during the snapshot, many pages get duplicated, and memory use can climb well above normal, in the worst case toward double. Fork itself also isn't instant on very large processes, because building the page-table copy takes time, and the parent may pause briefly while it happens. That's why people running Redis are told to leave memory headroom.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">The cheapest copy is the one you never make until someone actually changes the data.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in how fork and copy-on-write work on Linux and in Redis using a forked child for its RDB snapshots and for rewriting its append-only file. I haven't quoted timing numbers because they depend on hardware and data size. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A Redis server's memory use can jump during a backup.</strong> Writes during the snapshot force copies of the pages they touch, so the more that changes, the more extra RAM is needed.</li>
+            <li><strong>Starting a new process can be surprisingly cheap on Unix.</strong> Fork shares memory instead of duplicating it, so shells and servers that spawn many workers don't pay for a full copy each time.</li>
+            <li><strong>A server sometimes stalls for a moment when a snapshot begins.</strong> Copying the page table for a huge process takes real time, even though the data itself isn't copied.</li>
+            <li><strong>"Out of memory" can strike during a backup, not before it.</strong> The extra pages are only allocated as writes happen, so the shortage shows up later, mid-snapshot.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Linux man page for fork(2); Redis documentation on persistence (RDB snapshots); general OS textbooks on virtual memory and copy-on-write. Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-10-retry-backoff" data-topic="Retries, backoff and circuit breakers" data-domain="Infra" data-date="2026-12-10">
       <header class="entry-head">
         <div class="entry-meta">
