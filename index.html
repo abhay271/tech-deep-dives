@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-12-snowflake"><time datetime="2026-12-12">2026-12-12</time><span>Snowflake: how a data warehouse lets many teams query the same data at once without slowing each other down</span></a></li>
         <li><a href="#2026-12-11-fork-cow"><time datetime="2026-12-11">2026-12-11</time><span>fork() and copy-on-write: how a database can snapshot gigabytes of memory in a blink while still serving requests</span></a></li>
         <li><a href="#2026-12-10-retry-backoff"><time datetime="2026-12-10">2026-12-10</time><span>Retries and circuit breakers: why a small outage at a big service can snowball, and how apps stop themselves from making it worse</span></a></li>
         <li><a href="#2026-12-09-nix"><time datetime="2026-12-09">2026-12-09</time><span>Nix: how a package manager can let two versions of the same program live side by side and undo any install instantly</span></a></li>
@@ -313,6 +314,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-12-snowflake" data-topic="Snowflake storage and compute separation" data-domain="Databases" data-date="2026-12-12">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Databases</span>
+          <time datetime="2026-12-12">12 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Snowflake: how a data warehouse lets many teams query the same data at once without slowing each other down</h2>
+        <p class="lede">A company's analysts, dashboards and nightly reports all want to run heavy queries over the same huge pile of data. In a traditional database they fight over the same machines. Snowflake splits the problem in two: the data lives in one place, and the computing power that reads it is rented separately, as many times as you like.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Data warehouse</dt><dd>A database built for analysis: big questions like "total sales per region last year" over huge amounts of history, rather than many tiny updates.</dd></div>
+            <div><dt>Object storage</dt><dd>Cheap, nearly unlimited cloud storage (like Amazon S3) where you store whole files and can replace them but not edit them in place.</dd></div>
+            <div><dt>Micro-partition</dt><dd>Snowflake's name for one small, immutable file holding a slice of a table's rows, stored column by column.</dd></div>
+            <div><dt>Virtual warehouse</dt><dd>A group of rented servers in Snowflake that runs queries. It holds no permanent data, so you can start, resize or stop it freely.</dd></div>
+            <div><dt>Pruning</dt><dd>Skipping files that cannot possibly contain what the query wants, so they are never read.</dd></div>
+            <div><dt>Metadata</dt><dd>Data about the data: for example, the smallest and largest value in each column of each file.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Picture a company where the finance team runs a giant report every morning, just as the marketing team opens its dashboards. On a classic <dfn class="term" title="A database built for analysis over large amounts of history.">data warehouse</dfn>, one cluster of machines holds the data and also does the work, so the two teams slow each other down. Adding capacity means buying bigger machines or copying data around.</p>
+          <p>Snowflake separates three layers. At the bottom, all data sits in cloud <dfn class="term" title="Cheap, huge cloud storage for whole files, which can be replaced but not edited in place.">object storage</dfn>, split into many small immutable files called <dfn class="term" title="A small, immutable file holding a slice of a table, stored column by column.">micro-partitions</dfn>. In the middle, any number of <dfn class="term" title="A group of rented servers that runs queries but holds no permanent data.">virtual warehouses</dfn> do the actual computing. At the top, a "cloud services" layer keeps the <dfn class="term" title="Data about the data, such as the min and max value of each column in each file.">metadata</dfn>, plans queries and manages transactions.</p>
+          <p>Finance and marketing each get their own virtual warehouse, and both read the same files. Neither slows the other. A warehouse holds no permanent data, so it can be resized in seconds, paused when nobody is querying (and then you stop paying for it), or duplicated for a busy afternoon.</p>
+          <p>The metadata is what makes queries fast. For every file it records the smallest and largest value in each column. Ask for sales from last March and Snowflake checks those ranges first, then reads only the files that could contain March. This skipping is called <dfn class="term" title="Skipping files that cannot contain what the query wants.">pruning</dfn>.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: two virtual warehouses read the same stored files, guided by a metadata layer. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-12-snowflake-d1-t 2026-12-12-snowflake-d1-d">
+              <title id="2026-12-12-snowflake-d1-t">Separate compute reading shared storage</title>
+              <desc id="2026-12-12-snowflake-d1-d">Two virtual warehouses, one for finance and one for marketing, each ask the metadata layer which files they need and then read those files from shared object storage. The warehouses do not share work with each other.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="30" width="190" height="70" rx="10"/><text class="d-text" x="105" y="60" text-anchor="middle">Finance warehouse</text><text class="d-sub" x="105" y="82" text-anchor="middle">runs big reports</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="200" width="190" height="70" rx="10"/><text class="d-text" x="105" y="230" text-anchor="middle">Marketing warehouse</text><text class="d-sub" x="105" y="252" text-anchor="middle">runs dashboards</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="115" width="160" height="70" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">Metadata</text><text class="d-sub" x="380" y="167" text-anchor="middle">which files matter?</text></g>
+              <g class="d-node" style="--i:4"><rect x="560" y="115" width="190" height="70" rx="10"/><text class="d-text" x="655" y="145" text-anchor="middle">Shared files</text><text class="d-sub" x="655" y="167" text-anchor="middle">object storage</text></g>
+              <path class="d-edge" style="--i:1" d="M200 65 L300 135"/>
+              <path class="d-arrow" style="--i:1" d="M300 135 L287 135 L294 124 Z"/>
+              <path class="d-edge" style="--i:1" d="M200 235 L300 165"/>
+              <path class="d-arrow" style="--i:1" d="M300 165 L294 176 L287 165 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M460 150 L560 150"/>
+              <path class="d-arrow" style="--i:3" d="M560 150 L548 143 L548 157 Z"/>
+              <text class="d-label" style="--i:3" x="510" y="135" text-anchor="middle">only these</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M200 65 L300 135 L380 150 L560 150 L655 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Each team gets its own compute, but all of it reads the same stored data, guided by the metadata.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>In older designs, each machine owned a slice of the data, so adding machines meant reshuffling data, and a heavy query could only use the machines that happened to hold its slice. Cloud object storage changed the picture: it is cheap, durable and reachable from any server at decent speed. Once data lives there, compute no longer has to own it, so the two can grow independently. You pay for storage by how much you keep and for compute by how long it runs.</p>
+          <p>The trade-off is distance. Reading from object storage is slower than reading from a local disk, so warehouses keep recently used files on their own local disks as a cache, and a freshly started warehouse begins with a cold one. And because files are immutable, changing one row means writing a new version of its file. That suits big analytical loads well, and suits a stream of tiny single-row updates poorly.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">If the data doesn't live on the machines that compute, you can add and remove machines whenever you like.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the three-layer design, immutable micro-partitions, per-file column statistics for pruning, and independently sized virtual warehouses, as described in Snowflake's own paper and docs. I left out exact file sizes and pricing, which vary and change. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Teams can run heavy reports without slowing others.</strong> Each gets its own warehouse, and none of them owns the data.</li>
+            <li><strong>The first query after a pause can feel slower.</strong> A restarted warehouse has an empty local cache and must pull files from object storage again.</li>
+            <li><strong>Copying a huge table can be nearly instant.</strong> Files never change, so a copy can just point at the same files, and only new changes create new ones.</li>
+            <li><strong>You can query "the table as it was yesterday".</strong> Old files aren't overwritten, so older versions remain for a while and the metadata can point back at them.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: "The Snowflake Elastic Data Warehouse" (SIGMOD 2016 paper); Snowflake documentation on micro-partitions and virtual warehouses. Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-11-fork-cow" data-topic="fork() and copy-on-write" data-domain="OS/runtime internals" data-date="2026-12-11">
       <header class="entry-head">
         <div class="entry-meta">
