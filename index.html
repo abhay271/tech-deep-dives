@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-13-hls-live"><time datetime="2026-12-13">2026-12-13</time><span>Live streaming (HLS): how a game streamer's video reaches a million viewers as a stream of tiny files</span></a></li>
         <li><a href="#2026-12-12-snowflake"><time datetime="2026-12-12">2026-12-12</time><span>Snowflake: how a data warehouse lets many teams query the same data at once without slowing each other down</span></a></li>
         <li><a href="#2026-12-11-fork-cow"><time datetime="2026-12-11">2026-12-11</time><span>fork() and copy-on-write: how a database can snapshot gigabytes of memory in a blink while still serving requests</span></a></li>
         <li><a href="#2026-12-10-retry-backoff"><time datetime="2026-12-10">2026-12-10</time><span>Retries and circuit breakers: why a small outage at a big service can snowball, and how apps stop themselves from making it worse</span></a></li>
@@ -314,6 +315,92 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-13-hls-live" data-topic="HLS live streaming" data-domain="Protocols" data-date="2026-12-13">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Protocols</span>
+          <time datetime="2026-12-13">13 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Live streaming (HLS): how a game streamer's video reaches a million viewers as a stream of tiny files</h2>
+        <p class="lede">A streamer hits "Go live" and, seconds later, a huge audience on phones, laptops and slow connections is watching. One live video has to reach all of them, each at the quality their connection can handle. The trick is to stop treating video as a continuous stream and treat it as a never-ending series of small files.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Ingest</dt><dd>The first server that receives the streamer's video. Streaming software usually sends it with a protocol called RTMP.</dd></div>
+            <div><dt>Transcoding</dt><dd>Converting video into other versions, for example a smaller, lower-quality copy for slow connections.</dd></div>
+            <div><dt>Segment</dt><dd>A short chunk of video, a few seconds long, saved as its own small file.</dd></div>
+            <div><dt>Playlist</dt><dd>A small text file that lists the latest segments in order. For HLS it is called an <code>.m3u8</code> file.</dd></div>
+            <div><dt>HLS</dt><dd>HTTP Live Streaming: delivering video as segments plus a playlist, over ordinary web requests.</dd></div>
+            <div><dt>CDN</dt><dd>A content delivery network: many servers around the world that keep copies of popular files close to viewers.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say a streamer is playing a game on Twitch. Their software encodes the video and sends it to a nearby <dfn class="term" title="The first server that receives the streamer's video, usually over RTMP.">ingest</dfn> server. That one connection is a continuous flow, and it works well because there is only one sender and one receiver.</p>
+          <p>The problem is the other side. A million viewers can't each hold a live connection to the same server, and they don't all have the same internet speed. So the platform does two things. First, <dfn class="term" title="Converting video into other versions, such as smaller, lower-quality copies.">transcoding</dfn>: it makes several copies of the stream at different qualities. Second, it chops each copy into <dfn class="term" title="A short chunk of video, a few seconds long, saved as its own small file.">segments</dfn> and keeps a <dfn class="term" title="A small text file listing the latest segments in order (.m3u8 for HLS).">playlist</dfn> that names the newest ones.</p>
+          <p>This is <dfn class="term" title="HTTP Live Streaming: video delivered as small files plus a playlist, over ordinary web requests.">HLS</dfn>. The player downloads the playlist, fetches the segments one after another with normal web requests, and plays them back to back. Every few seconds it re-downloads the playlist to see what's new. If its connection gets worse, it simply picks the next segment from a lower-quality copy, and the picture gets blurrier instead of freezing.</p>
+          <p>Because segments are just files, they can be cached by a <dfn class="term" title="Many servers around the world that keep copies of popular files near viewers.">CDN</dfn>. The first viewer near a city causes a fetch from the origin; the next thousands get the same file from a nearby cache. The platform's servers barely notice how many people are watching.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: video flows from the streamer through ingest and transcoding into segments, then through a CDN to viewers. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-13-hls-live-d1-t 2026-12-13-hls-live-d1-d">
+              <title id="2026-12-13-hls-live-d1-t">From streamer to viewers</title>
+              <desc id="2026-12-13-hls-live-d1-d">The streamer sends one video stream to an ingest server. A transcoder makes several qualities and cuts them into segments. A CDN caches the segments and serves them to many viewers over normal web requests.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="115" width="120" height="70" rx="10"/><text class="d-text" x="70" y="145" text-anchor="middle">Streamer</text><text class="d-sub" x="70" y="167" text-anchor="middle">one stream</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="200" y="115" width="170" height="70" rx="10"/><text class="d-text" x="285" y="145" text-anchor="middle">Ingest + transcode</text><text class="d-sub" x="285" y="167" text-anchor="middle">qualities, segments</text></g>
+              <g class="d-node" style="--i:4"><rect x="440" y="115" width="120" height="70" rx="10"/><text class="d-text" x="500" y="145" text-anchor="middle">CDN</text><text class="d-sub" x="500" y="167" text-anchor="middle">cached files</text></g>
+              <g class="d-node alt" style="--i:6"><rect x="630" y="30" width="120" height="60" rx="10"/><text class="d-text" x="690" y="66" text-anchor="middle">Viewer</text></g>
+              <g class="d-node alt" style="--i:6"><rect x="630" y="120" width="120" height="60" rx="10"/><text class="d-text" x="690" y="156" text-anchor="middle">Viewer</text></g>
+              <g class="d-node alt" style="--i:6"><rect x="630" y="210" width="120" height="60" rx="10"/><text class="d-text" x="690" y="246" text-anchor="middle">Viewer</text></g>
+              <path class="d-edge" style="--i:1" d="M130 150 L200 150"/>
+              <path class="d-arrow" style="--i:1" d="M200 150 L188 143 L188 157 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M370 150 L440 150"/>
+              <path class="d-arrow" style="--i:3" d="M440 150 L428 143 L428 157 Z"/>
+              <path class="d-edge" style="--i:5" d="M560 140 L630 60"/>
+              <path class="d-arrow" style="--i:5" d="M630 60 L619 67 L627 74 Z"/>
+              <path class="d-edge" style="--i:5" d="M560 150 L630 150"/>
+              <path class="d-arrow" style="--i:5" d="M630 150 L618 143 L618 157 Z"/>
+              <path class="d-edge" style="--i:5" d="M560 160 L630 240"/>
+              <path class="d-arrow" style="--i:5" d="M630 240 L626 227 L618 234 Z"/>
+              <text class="d-label" style="--i:3" x="405" y="135" text-anchor="middle">files</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M130 150 L200 150 L370 150 L440 150 L560 150 L630 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>One live stream goes in; many ordinary file downloads come out, mostly served from caches.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Web infrastructure is excellent at one thing: handing out files over HTTP to enormous crowds through caches. Older live-video systems kept a dedicated connection open per viewer, which is hard to scale and often blocked by firewalls. Turning video into files lets live streaming ride on infrastructure that already exists.</p>
+          <p>The price is delay. A segment can only be published once it has been fully recorded, and players usually keep a few segments buffered so playback doesn't stutter. Add those up and classic HLS runs many seconds behind real life. Platforms shave this down with shorter segments and "low-latency" variants that publish pieces of a segment early, but every cut makes the player's buffer thinner and stalls more likely. Latency versus smoothness is the real trade-off.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Live video at scale is just a stream of small files, delivered by the same machinery that serves web pages.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the overall pipeline (RTMP ingest, transcoding to several qualities, segments plus a playlist over HTTP, CDN caching, and players switching quality on the fly). I deliberately gave no exact segment lengths or delay figures, since they vary by platform and setting. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Chat reacts to events before you see them.</strong> Your video is several segments behind the live moment, while chat messages are tiny and arrive almost instantly.</li>
+            <li><strong>Quality drops instead of buffering.</strong> The player just asks for the next segment from a smaller copy.</li>
+            <li><strong>A huge stream doesn't crash the platform.</strong> Most viewers are downloading cached files from nearby servers, not touching the streamer's pipeline.</li>
+            <li><strong>Video calls feel instant but streams don't.</strong> Calls use direct real-time connections and give up buffering for speed; streams buffer on purpose to reach more people.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: RFC 8216 (HTTP Live Streaming); Adobe's RTMP specification; general CDN and Twitch engineering write-ups. Written from memory; not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-12-snowflake" data-topic="Snowflake storage and compute separation" data-domain="Databases" data-date="2026-12-12">
       <header class="entry-head">
         <div class="entry-meta">
