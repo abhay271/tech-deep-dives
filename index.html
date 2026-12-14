@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-14-upi"><time datetime="2026-12-14">2026-12-14</time><span>UPI: how you can scan any shop's QR code with any app and move money between any two banks in seconds</span></a></li>
         <li><a href="#2026-12-13-hls-live"><time datetime="2026-12-13">2026-12-13</time><span>Live streaming (HLS): how a game streamer's video reaches a million viewers as a stream of tiny files</span></a></li>
         <li><a href="#2026-12-12-snowflake"><time datetime="2026-12-12">2026-12-12</time><span>Snowflake: how a data warehouse lets many teams query the same data at once without slowing each other down</span></a></li>
         <li><a href="#2026-12-11-fork-cow"><time datetime="2026-12-11">2026-12-11</time><span>fork() and copy-on-write: how a database can snapshot gigabytes of memory in a blink while still serving requests</span></a></li>
@@ -315,6 +316,89 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-14-upi" data-topic="UPI payments" data-domain="Consumer apps" data-date="2026-12-14">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Consumer apps</span>
+          <time datetime="2026-12-14">14 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">UPI: how you can scan any shop's QR code with any app and move money between any two banks in seconds</h2>
+        <p class="lede">You scan a tea stall's QR code with one app, the owner's phone buzzes with "received", and the money has moved between two different banks. Those banks compete, run different software, and never agreed on anything with each other directly. The design challenge is making hundreds of banks and apps work as one system without each pair needing its own deal.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>UPI</dt><dd>Unified Payments Interface: India's shared system for instant bank-to-bank payments, run by a non-profit called NPCI.</dd></div>
+            <div><dt>NPCI</dt><dd>The National Payments Corporation of India. It runs the central switch that every UPI payment passes through.</dd></div>
+            <div><dt>Switch</dt><dd>A central system that receives a request from one party and forwards it to the right other party, like a post office sorting letters.</dd></div>
+            <div><dt>UPI app (PSP)</dt><dd>The app you tap, such as PhonePe or Google Pay. The technical name is payment service provider. It does not hold your money; your bank does.</dd></div>
+            <div><dt>VPA</dt><dd>Virtual payment address, like <code>chai@somebank</code>. A nickname that points to a bank account, so you never share account numbers.</dd></div>
+            <div><dt>Debit and credit</dt><dd>Debit takes money out of an account. Credit puts money into an account.</dd></div>
+            <div><dt>Reversal</dt><dd>An undo: money taken from the payer is returned because the payment did not finish.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say you pay a tea stall. You open your <dfn class="term" title="The app you tap to pay, such as PhonePe or Google Pay. It does not hold your money.">UPI app</dfn>, scan the QR code, type the amount and enter your PIN. The QR code does not contain a bank account. It contains the shop's <dfn class="term" title="Virtual payment address: a nickname that points to a bank account.">VPA</dfn>, a nickname that points to an account.</p>
+          <p>Your app does not talk to the shop's bank. It sends the request to one central <dfn class="term" title="A central system that receives requests and forwards them to the right party.">switch</dfn> run by <dfn class="term" title="The National Payments Corporation of India, which runs UPI's central switch.">NPCI</dfn>. The switch looks up which bank sits behind the shop's nickname, then does two separate things: it asks your bank to <dfn class="term" title="Take money out of an account.">debit</dfn> the amount, and it asks the shop's bank to <dfn class="term" title="Put money into an account.">credit</dfn> it. Then it sends the final result back to your app.</p>
+          <p>The money itself moves between the banks' accounts, not through your app. Your PIN is also checked on the bank side, not by the app. The app just gives you a nice screen and passes the request along.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a UPI payment goes from the payer's app to a central switch, which asks the payer's bank to debit and the shop's bank to credit. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-14-upi-d1-t 2026-12-14-upi-d1-d">
+              <title id="2026-12-14-upi-d1-t">One central switch between apps and banks</title>
+              <desc id="2026-12-14-upi-d1-d">The payer's UPI app sends a payment request to the central switch. The switch asks the payer's bank to take money out and the shop's bank to put money in, then returns the result to the app.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="115" width="130" height="70" rx="10"/><text class="d-text" x="75" y="145" text-anchor="middle">Your UPI app</text><text class="d-sub" x="75" y="167" text-anchor="middle">pay chai@shop</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="270" y="115" width="170" height="70" rx="10"/><text class="d-text" x="355" y="145" text-anchor="middle">NPCI switch</text><text class="d-sub" x="355" y="167" text-anchor="middle">finds the banks</text></g>
+              <g class="d-node" style="--i:4"><rect x="600" y="30" width="150" height="70" rx="10"/><text class="d-text" x="675" y="60" text-anchor="middle">Your bank</text><text class="d-sub" x="675" y="82" text-anchor="middle">checks PIN, debits</text></g>
+              <g class="d-node" style="--i:5"><rect x="600" y="200" width="150" height="70" rx="10"/><text class="d-text" x="675" y="230" text-anchor="middle">Shop's bank</text><text class="d-sub" x="675" y="252" text-anchor="middle">credits</text></g>
+              <path class="d-edge" style="--i:1" d="M140 150 L270 150"/>
+              <path class="d-arrow" style="--i:1" d="M270 150 L258 143 L258 157 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M440 135 L600 65"/>
+              <path class="d-arrow" style="--i:3" d="M600 65 L588 66 L594 77 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M440 165 L600 235"/>
+              <path class="d-arrow" style="--i:3" d="M600 235 L594 224 L588 234 Z"/>
+              <text class="d-label" style="--i:2" x="205" y="138" text-anchor="middle">request</text>
+              <text class="d-label" style="--i:4" x="500" y="95" text-anchor="middle">debit</text>
+              <text class="d-label" style="--i:5" x="500" y="225" text-anchor="middle">credit</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M140 150 L270 150 L440 150 L520 150 L600 65"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M140 150 L270 150 L440 150 L520 150 L600 235"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Apps and banks only ever talk to the switch, never to each other.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Without a shared switch, every app would need a separate integration with every bank, and a payment between two banks would only work if they had a deal. With one switch and one set of rules, a new app or bank connects once and can pay everyone else. That is why the same QR code works in every app.</p>
+          <p>The cost is that a payment is really two steps at two different banks, plus a message back, and any of them can fail or be slow. Sometimes your bank debits you but the answer never reaches your app. The system handles this by keeping a record of each request and checking its final status later, and if the money left but never arrived, a <dfn class="term" title="An undo: money taken from the payer is returned because the payment did not finish.">reversal</dfn> returns it. Having one central switch also makes it a critical dependency: if it struggles, payments everywhere struggle.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">A nickname for the account, one shared switch in the middle, and the banks do the actual money work.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the overall shape: apps, a central NPCI switch, VPA lookup, and separate debit and credit at the two banks. Secondary sources disagree on whether an app talks to the switch directly or through a sponsor bank, so I kept the diagram simple and left that out. I gave no volumes or timings on purpose.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>One QR code works in every app.</strong> The code just holds the shop's nickname; any app can hand it to the same switch.</li>
+            <li><strong>"Payment pending" or "bank server down" appears even though your app is fine.</strong> The slow part is often one of the two banks, which your app cannot see into.</li>
+            <li><strong>Failed payments refund themselves.</strong> If the debit happened but the credit did not, the system reverses the debit once the final status is known.</li>
+            <li><strong>Switching apps doesn't change your balance or account.</strong> The money lives at your bank; the app is only a front door.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: NPCI UPI Product Booklet (npci.org.in); general explainers on UPI architecture. Not re-checked against NPCI's technical specifications in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-13-hls-live" data-topic="HLS live streaming" data-domain="Protocols" data-date="2026-12-13">
       <header class="entry-head">
         <div class="entry-meta">
