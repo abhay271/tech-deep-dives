@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-15-llvm"><time datetime="2026-12-15">2026-12-15</time><span>LLVM: how one compiler toolkit lets C, Rust and Swift all run on Intel chips and phone chips</span></a></li>
         <li><a href="#2026-12-14-upi"><time datetime="2026-12-14">2026-12-14</time><span>UPI: how you can scan any shop's QR code with any app and move money between any two banks in seconds</span></a></li>
         <li><a href="#2026-12-13-hls-live"><time datetime="2026-12-13">2026-12-13</time><span>Live streaming (HLS): how a game streamer's video reaches a million viewers as a stream of tiny files</span></a></li>
         <li><a href="#2026-12-12-snowflake"><time datetime="2026-12-12">2026-12-12</time><span>Snowflake: how a data warehouse lets many teams query the same data at once without slowing each other down</span></a></li>
@@ -316,6 +317,91 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-15-llvm" data-topic="LLVM compiler pipeline" data-domain="Dev tools" data-date="2026-12-15">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Dev tools</span>
+          <time datetime="2026-12-15">15 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">LLVM: how one compiler toolkit lets C, Rust and Swift all run on Intel chips and phone chips</h2>
+        <p class="lede">You write code in a language you like, and it ends up as raw instructions for whichever chip is in your laptop or phone. There are many languages and many kinds of chips. The design challenge is avoiding a separate compiler for every language and chip pair.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Compiler</dt><dd>A program that translates code you wrote into instructions a chip can run directly.</dd></div>
+            <div><dt>Front end</dt><dd>The first part of a compiler. It reads one specific language, checks it for mistakes, and understands what it means.</dd></div>
+            <div><dt>IR (intermediate representation)</dt><dd>A simple, language-neutral form of the program that sits in the middle of the compiler. It looks like very plain, low-level code.</dd></div>
+            <div><dt>Optimizer</dt><dd>The middle part of a compiler. It rewrites the program so it runs faster or uses less memory, without changing what it does.</dd></div>
+            <div><dt>Back end</dt><dd>The last part of a compiler. It turns IR into machine instructions for one specific kind of chip.</dd></div>
+            <div><dt>Undefined behavior</dt><dd>Code the language rules say has no valid meaning, such as reading past the end of an array in C. The compiler is allowed to assume it never happens.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say you compile a small C program with <code>clang</code>. First, the <dfn class="term" title="The first part of a compiler. It understands one specific language.">front end</dfn> reads your C, catches errors, and works out what you meant. Then it hands the result to the middle of the compiler in a neutral format called <dfn class="term" title="Intermediate representation: a simple, language-neutral form of the program.">IR</dfn>. The IR knows nothing about C. It only knows about plain things like numbers, memory and jumps.</p>
+          <p>The <dfn class="term" title="The middle part of a compiler. It rewrites the program to run faster without changing what it does.">optimizer</dfn> works only on that IR. It removes work that isn't needed, replaces function calls with the function body when that's cheaper, and so on. Finally, a <dfn class="term" title="The last part of a compiler. It turns IR into instructions for one specific chip.">back end</dfn> turns the IR into real instructions for the target chip, such as an Intel laptop or an Apple or Android phone.</p>
+          <p>This is the architecture of LLVM, a compiler toolkit that Clang (for C and C++) is built on. Rust and Swift also use it. Each language writes only its own front end, each chip gets only its own back end, and everything in the middle is shared.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: several language front ends feed one shared IR and optimizer, which feeds several chip back ends. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-15-llvm-d1-t 2026-12-15-llvm-d1-d">
+              <title id="2026-12-15-llvm-d1-t">Many languages, one middle, many chips</title>
+              <desc id="2026-12-15-llvm-d1-d">C, Rust and Swift front ends all produce the same IR. A shared optimizer improves it. Then separate back ends produce code for Intel and Arm chips.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="30" width="120" height="60" rx="10"/><text class="d-text" x="70" y="66" text-anchor="middle">C</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="120" width="120" height="60" rx="10"/><text class="d-text" x="70" y="156" text-anchor="middle">Rust</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="210" width="120" height="60" rx="10"/><text class="d-text" x="70" y="246" text-anchor="middle">Swift</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="270" y="115" width="200" height="70" rx="10"/><text class="d-text" x="370" y="145" text-anchor="middle">IR + optimizer</text><text class="d-sub" x="370" y="167" text-anchor="middle">shared by everyone</text></g>
+              <g class="d-node" style="--i:4"><rect x="620" y="60" width="130" height="60" rx="10"/><text class="d-text" x="685" y="96" text-anchor="middle">Intel chip</text></g>
+              <g class="d-node" style="--i:4"><rect x="620" y="180" width="130" height="60" rx="10"/><text class="d-text" x="685" y="216" text-anchor="middle">Arm chip</text></g>
+              <path class="d-edge" style="--i:1" d="M130 60 L270 135"/>
+              <path class="d-arrow" style="--i:1" d="M270 135 L259 133 L265 122 Z"/>
+              <path class="d-edge" style="--i:1" d="M130 150 L270 150"/>
+              <path class="d-arrow" style="--i:1" d="M270 150 L258 143 L258 157 Z"/>
+              <path class="d-edge" style="--i:1" d="M130 240 L270 165"/>
+              <path class="d-arrow" style="--i:1" d="M270 165 L259 167 L265 178 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M470 135 L620 90"/>
+              <path class="d-arrow" style="--i:3" d="M620 90 L608 89 L612 102 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M470 165 L620 210"/>
+              <path class="d-arrow" style="--i:3" d="M620 210 L612 198 L608 211 Z"/>
+              <text class="d-label" style="--i:1" x="200" y="120" text-anchor="middle">front ends</text>
+              <text class="d-label" style="--i:3" x="545" y="130" text-anchor="middle">back ends</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M130 150 L270 150 L470 150 L620 210"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Each language and each chip is written once; the optimizer in the middle is shared.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>With 5 languages and 5 chips, separate compilers would mean 25 combinations to build and keep fast. With a shared middle you build 5 front ends and 5 back ends, 10 pieces in all. Better still, every improvement to the optimizer helps every language at once, and a brand-new chip gets all the existing languages the moment its back end exists.</p>
+          <p>The cost is that the shared IR has to be general. A language like Rust knows a lot that C doesn't, for example that two references can't point at the same data. Its front end has to pass those facts along in the IR, or the optimizer can't use them. Heavy optimization is also slow, which is why compile time and run speed trade off against each other.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Translate everything into one neutral middle language, and the work of supporting a new language or a new chip drops from "rebuild everything" to "write one piece."</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident in the front end, IR, optimizer, back end split and in Clang, Rust and Swift using LLVM. Real compilers have more stages than my three boxes (for example, Clang builds an intermediate tree of your code first, and the back end has several steps of its own), and I left those out on purpose. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Release builds take longer than debug builds.</strong> The optimizer is doing a lot more work on the IR, and it is skipped or reduced in a debug build.</li>
+            <li><strong>Cross-compiling for a phone from a laptop is possible.</strong> The front end and optimizer don't care about the target; you just pick a different back end.</li>
+            <li><strong>A "safety check" in C sometimes vanishes from the compiled program.</strong> If the check only matters when <dfn class="term" title="Code the language says has no valid meaning. The compiler may assume it never happens.">undefined behavior</dfn> has already happened, the optimizer is allowed to assume it never will and delete the check.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: LLVM project documentation and the chapter "LLVM" in <em>The Architecture of Open Source Applications</em> (aosabook.org). Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-14-upi" data-topic="UPI payments" data-domain="Consumer apps" data-date="2026-12-14">
       <header class="entry-head">
         <div class="entry-meta">
