@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-16-linux-scheduler"><time datetime="2026-12-16">2026-12-16</time><span>The Linux scheduler: how a few CPU cores keep hundreds of programs feeling like they all run at once</span></a></li>
         <li><a href="#2026-12-15-llvm"><time datetime="2026-12-15">2026-12-15</time><span>LLVM: how one compiler toolkit lets C, Rust and Swift all run on Intel chips and phone chips</span></a></li>
         <li><a href="#2026-12-14-upi"><time datetime="2026-12-14">2026-12-14</time><span>UPI: how you can scan any shop's QR code with any app and move money between any two banks in seconds</span></a></li>
         <li><a href="#2026-12-13-hls-live"><time datetime="2026-12-13">2026-12-13</time><span>Live streaming (HLS): how a game streamer's video reaches a million viewers as a stream of tiny files</span></a></li>
@@ -317,6 +318,88 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-16-linux-scheduler" data-topic="Linux CPU scheduler (CFS and EEVDF)" data-domain="OS/runtime internals" data-date="2026-12-16">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">OS/runtime internals</span>
+          <time datetime="2026-12-16">16 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">The Linux scheduler: how a few CPU cores keep hundreds of programs feeling like they all run at once</h2>
+        <p class="lede">Your laptop is playing music, loading a web page, syncing files and running a compiler, but it may have only 8 cores. Something has to decide, thousands of times a second, which program gets a core next. The design challenge is making that choice fair, fast, and still snappy for the thing you are actually looking at.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Scheduler</dt><dd>The part of the operating system that decides which program runs on which CPU core, and for how long.</dd></div>
+            <div><dt>Time slice</dt><dd>The short stretch of time a program gets on a core before the scheduler may swap it for another one.</dd></div>
+            <div><dt>Runnable</dt><dd>A program that is ready to run right now and is only waiting for a free core. A program waiting for a network reply or a keypress is not runnable.</dd></div>
+            <div><dt>Nice value</dt><dd>A setting from -20 to 19 that tells the scheduler how important a program is. A "nicer" (higher) value means it is willing to wait more.</dd></div>
+            <div><dt>CFS</dt><dd>The Completely Fair Scheduler, Linux's default scheduler for many years.</dd></div>
+            <div><dt>EEVDF</dt><dd>Earliest Eligible Virtual Deadline First: the scheduler that replaced CFS in Linux 6.6.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say you are typing in a document while a video export hogs the CPU. Both are <dfn class="term" title="Ready to run right now and only waiting for a free core.">runnable</dfn>. If the export got a core for a full second at a time, your typing would lag badly. So the <dfn class="term" title="The part of the operating system that decides which program runs on which core.">scheduler</dfn> hands out very small <dfn class="term" title="The short stretch of time a program gets on a core before it may be swapped out.">time slices</dfn> and keeps switching.</p>
+          <p>The real question is who goes next. For years Linux used <dfn class="term" title="Completely Fair Scheduler, Linux's default scheduler for many years.">CFS</dfn>. It tracked how much CPU time each program had already received, and always picked the one that had received the least. A program that had been sleeping, like your text editor waiting for a keypress, had received very little, so it went to the front as soon as it woke up.</p>
+          <p>Since Linux 6.6, the default is <dfn class="term" title="Earliest Eligible Virtual Deadline First: the scheduler that replaced CFS.">EEVDF</dfn>. It keeps the fair-share bookkeeping, but adds a deadline. Each program is owed a fair share of time. A program that is owed time is "eligible". Among eligible programs, the scheduler picks the one whose deadline is earliest, and a program that asks for shorter slices gets earlier deadlines. So a quick, interactive task jumps ahead without being given more total CPU than it deserves.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: runnable programs wait in a list, the scheduler picks the eligible one with the earliest deadline, and it runs on a CPU core. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-16-linux-scheduler-d1-t 2026-12-16-linux-scheduler-d1-d">
+              <title id="2026-12-16-linux-scheduler-d1-t">Picking the next program to run</title>
+              <desc id="2026-12-16-linux-scheduler-d1-d">Three runnable programs wait: a text editor, a video export and a music player. The scheduler picks the one that is owed time and has the earliest deadline, and runs it on a CPU core. When its slice ends it goes back to waiting.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="30" width="150" height="60" rx="10"/><text class="d-text" x="85" y="56" text-anchor="middle">Text editor</text><text class="d-sub" x="85" y="76" text-anchor="middle">short slices</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="120" width="150" height="60" rx="10"/><text class="d-text" x="85" y="146" text-anchor="middle">Video export</text><text class="d-sub" x="85" y="166" text-anchor="middle">long slices</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="210" width="150" height="60" rx="10"/><text class="d-text" x="85" y="236" text-anchor="middle">Music player</text><text class="d-sub" x="85" y="256" text-anchor="middle">short slices</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="290" y="115" width="190" height="70" rx="10"/><text class="d-text" x="385" y="145" text-anchor="middle">Scheduler</text><text class="d-sub" x="385" y="167" text-anchor="middle">earliest deadline wins</text></g>
+              <g class="d-node" style="--i:4"><rect x="620" y="115" width="130" height="70" rx="10"/><text class="d-text" x="685" y="145" text-anchor="middle">CPU core</text><text class="d-sub" x="685" y="167" text-anchor="middle">runs one slice</text></g>
+              <path class="d-edge" style="--i:1" d="M160 60 L290 135"/>
+              <path class="d-arrow" style="--i:1" d="M290 135 L279 133 L285 122 Z"/>
+              <path class="d-edge" style="--i:1" d="M160 150 L290 150"/>
+              <path class="d-arrow" style="--i:1" d="M290 150 L278 143 L278 157 Z"/>
+              <path class="d-edge" style="--i:1" d="M160 240 L290 165"/>
+              <path class="d-arrow" style="--i:1" d="M290 165 L279 167 L285 178 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M480 150 L620 150"/>
+              <path class="d-arrow" style="--i:3" d="M620 150 L608 143 L608 157 Z"/>
+              <text class="d-label" style="--i:1" x="215" y="105" text-anchor="middle">waiting</text>
+              <text class="d-label" style="--i:3" x="550" y="138" text-anchor="middle">next</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 60 L290 135 L385 150 L620 150 L685 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Runnable programs queue up; each time a slice ends, the scheduler picks again.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>A scheduler faces two goals that pull apart. Fairness says give everyone an equal share. Responsiveness says let the program you are touching run right now. The old simple approach, "whoever has had the least goes first", is fair but only helps interactive programs by accident, and CFS needed extra tuning rules to treat them well. EEVDF makes that goal explicit: how long a program wants to run at a time is part of the decision, so a short-slice task gets a nearby deadline.</p>
+          <p>The cost is more bookkeeping on every decision, and the scheduler still has to run very quickly, because it runs thousands of times a second on every core. Importance also still matters: a lower <dfn class="term" title="A setting from -20 to 19 that says how important a program is. Higher means more willing to wait.">nice value</dfn> earns a bigger share of total time, but it does not let a program starve the others.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Everyone gets a fair share of the CPU in total. What the scheduler decides is who goes first.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident that CFS picked the program with the least CPU time so far, that EEVDF replaced it in Linux 6.6, and that EEVDF is built on eligibility plus earliest deadline. I left out real-time schedulers, per-core queues and how work is balanced across cores, and I am not certain how the kernel's newer tuning options for short slices are exposed. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Typing stays smooth while a heavy job runs.</strong> Your editor mostly sleeps, so it is owed time whenever it wakes, and its short slices give it early deadlines.</li>
+            <li><strong>Running <code>nice</code> on a big build keeps your laptop usable.</strong> A higher nice value shrinks that build's share when others want the CPU, but it still uses idle cores fully.</li>
+            <li><strong>Machines with too many busy programs feel slow everywhere.</strong> Fair shares get thinner, so every program waits longer between turns, even though nothing is "stuck".</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Linux kernel documentation on the CFS and EEVDF schedulers (kernel.org); LWN coverage of EEVDF merging in 6.6. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-15-llvm" data-topic="LLVM compiler pipeline" data-domain="Dev tools" data-date="2026-12-15">
       <header class="entry-head">
         <div class="entry-meta">
