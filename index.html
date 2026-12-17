@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-17-rate-limiting"><time datetime="2026-12-17">2026-12-17</time><span>Rate limiting: how an API says "slow down" to one customer without slowing down everyone else</span></a></li>
         <li><a href="#2026-12-16-linux-scheduler"><time datetime="2026-12-16">2026-12-16</time><span>The Linux scheduler: how a few CPU cores keep hundreds of programs feeling like they all run at once</span></a></li>
         <li><a href="#2026-12-15-llvm"><time datetime="2026-12-15">2026-12-15</time><span>LLVM: how one compiler toolkit lets C, Rust and Swift all run on Intel chips and phone chips</span></a></li>
         <li><a href="#2026-12-14-upi"><time datetime="2026-12-14">2026-12-14</time><span>UPI: how you can scan any shop's QR code with any app and move money between any two banks in seconds</span></a></li>
@@ -318,6 +319,90 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-17-rate-limiting" data-topic="API rate limiting (token bucket)" data-domain="Infra" data-date="2026-12-17">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Infra</span>
+          <time datetime="2026-12-17">17 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Rate limiting: how an API says "slow down" to one customer without slowing down everyone else</h2>
+        <p class="lede">A public API is shared by thousands of apps. One buggy script that sends a million requests a minute can starve everyone else. The design challenge: stop the greedy caller, but still allow honest short bursts, and do it in microseconds without a central bottleneck.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Rate limit</dt><dd>A cap on how many requests one caller may make in a stretch of time.</dd></div>
+            <div><dt>API key</dt><dd>A secret string that tells the server which customer is calling.</dd></div>
+            <div><dt>Token bucket</dt><dd>A counter that refills at a steady pace up to a maximum. Each request spends one from it, and with none left, the request is refused.</dd></div>
+            <div><dt>Burst</dt><dd>A short spike of many requests at once, followed by quiet.</dd></div>
+            <div><dt>HTTP 429</dt><dd>The standard "Too Many Requests" reply. It often comes with a header saying how long to wait.</dd></div>
+            <div><dt>Redis</dt><dd>A very fast in-memory database, often used to keep small shared counters.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Imagine you may make 10 requests per second to some API. The simplest rule is "count requests each second, refuse after 10". It works, but it is harsh: if you make 10 calls at 0.9 seconds and 10 more at 1.1 seconds, you did 20 calls in a fifth of a second and nothing stopped you, because the counter reset in between.</p>
+          <p>Many services use a <dfn class="term" title="A counter that refills steadily up to a maximum. Each request spends one; with none left, requests are refused.">token bucket</dfn> instead. Picture a bucket that holds, say, 20 tokens and gains 10 new ones every second. Each request takes one token out. If the bucket is empty, the request is refused. Quiet callers build up a full bucket, so they can send a <dfn class="term" title="A short spike of many requests at once, followed by quiet.">burst</dfn> of 20 at once. Constant heavy callers settle at exactly the refill speed: 10 per second, no more.</p>
+          <p>The server needs to store only two things per caller: how many tokens are left, and when it last checked. It does not refill with a timer. When a request arrives, it works out how much time has passed, adds that many tokens (up to the maximum), then spends one. Refused callers get an <dfn class="term" title="The standard 'Too Many Requests' reply, often with a header saying how long to wait.">HTTP 429</dfn> and a hint about when to retry.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a request arrives, the limiter checks the caller's bucket, and either forwards it to the API or replies 429. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-17-rate-limiting-d1-t 2026-12-17-rate-limiting-d1-d">
+              <title id="2026-12-17-rate-limiting-d1-t">A rate limiter checking a token bucket</title>
+              <desc id="2026-12-17-rate-limiting-d1-d">A request arrives at the limiter. The limiter reads that caller's bucket from a shared store. If a token is left, the request goes on to the API. If the bucket is empty, the caller gets a 429 reply.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="115" width="130" height="70" rx="10"/><text class="d-text" x="75" y="145" text-anchor="middle">Request</text><text class="d-sub" x="75" y="167" text-anchor="middle">with API key</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="270" y="115" width="170" height="70" rx="10"/><text class="d-text" x="355" y="145" text-anchor="middle">Limiter</text><text class="d-sub" x="355" y="167" text-anchor="middle">spend a token?</text></g>
+              <g class="d-node" style="--i:2"><rect x="270" y="225" width="170" height="60" rx="10"/><text class="d-text" x="355" y="250" text-anchor="middle">Bucket store</text><text class="d-sub" x="355" y="270" text-anchor="middle">tokens per caller</text></g>
+              <g class="d-node" style="--i:4"><rect x="620" y="30" width="130" height="60" rx="10"/><text class="d-text" x="685" y="56" text-anchor="middle">The API</text><text class="d-sub" x="685" y="76" text-anchor="middle">token left</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="620" y="210" width="130" height="60" rx="10"/><text class="d-text" x="685" y="236" text-anchor="middle">429 reply</text><text class="d-sub" x="685" y="256" text-anchor="middle">bucket empty</text></g>
+              <path class="d-edge" style="--i:1" d="M140 150 L270 150"/>
+              <path class="d-arrow" style="--i:1" d="M270 150 L258 143 L258 157 Z"/>
+              <path class="d-edge" style="--i:3" d="M355 185 L355 225"/>
+              <path class="d-arrow" style="--i:3" d="M355 225 L348 213 L362 213 Z"/>
+              <path class="d-edge accent" style="--i:4" d="M440 135 L620 70"/>
+              <path class="d-arrow" style="--i:4" d="M620 70 L608 70 L612 59 Z"/>
+              <path class="d-edge" style="--i:4" d="M440 165 L620 230"/>
+              <path class="d-arrow" style="--i:4" d="M620 230 L608 232 L612 221 Z"/>
+              <text class="d-label" style="--i:3" x="205" y="140" text-anchor="middle">1</text>
+              <text class="d-label" style="--i:3" x="385" y="212" text-anchor="start">2</text>
+              <text class="d-label" style="--i:4" x="540" y="90" text-anchor="middle">3a</text>
+              <text class="d-label" style="--i:4" x="540" y="215" text-anchor="middle">3b</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M140 150 L270 150 L355 150 L440 135 L620 70 L685 60"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Every request is checked against its caller's bucket before it reaches the real work.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>A limit has to protect the service without punishing normal use. Real apps are bursty: a page loads and fires ten calls, then nothing for a minute. A strict per-second counter would block that, or let abusers sneak through at window edges. A token bucket separates the two ideas: the refill rate is the long-term average you allow, and the bucket size is how much burstiness you tolerate.</p>
+          <p>The harder problem is scale. An API runs on many servers, and a caller's requests land on different ones. The bucket must be shared, often in a fast store such as <dfn class="term" title="A very fast in-memory database, often used for small shared counters.">Redis</dfn>, and the check-and-spend step must happen as one indivisible action, or two servers could both spend the last token. Some systems accept being slightly wrong instead: each server keeps a local bucket and syncs loosely, trading exactness for speed and not depending on one shared store.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">A rate limit is really two promises: an average you can count on, and a burst size you are allowed to spike to.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I'm confident about how a token bucket works, that HTTP 429 is the standard response, and that shared counters in a store like Redis are a common approach. Which exact algorithm any one company uses (token bucket, sliding window, or something else) varies, and I am not asserting it for any specific product. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A script works for a while, then suddenly gets 429s.</strong> It drained the bucket with a burst and is now limited to the refill speed.</li>
+            <li><strong>APIs tell you to wait N seconds before retrying.</strong> That is the time until enough tokens have refilled for your next request.</li>
+            <li><strong>Free and paid plans differ in limits, not just features.</strong> A bigger plan simply means a faster refill and a bigger bucket.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general token bucket algorithm descriptions; HTTP 429 as defined in RFC 6585. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-16-linux-scheduler" data-topic="Linux CPU scheduler (CFS and EEVDF)" data-domain="OS/runtime internals" data-date="2026-12-16">
       <header class="entry-head">
         <div class="entry-meta">
