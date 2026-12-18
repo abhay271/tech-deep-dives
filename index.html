@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-18-duolingo-spaced-repetition"><time datetime="2026-12-18">2026-12-18</time><span>Duolingo practice: how an app guesses which word you are about to forget</span></a></li>
         <li><a href="#2026-12-17-rate-limiting"><time datetime="2026-12-17">2026-12-17</time><span>Rate limiting: how an API says "slow down" to one customer without slowing down everyone else</span></a></li>
         <li><a href="#2026-12-16-linux-scheduler"><time datetime="2026-12-16">2026-12-16</time><span>The Linux scheduler: how a few CPU cores keep hundreds of programs feeling like they all run at once</span></a></li>
         <li><a href="#2026-12-15-llvm"><time datetime="2026-12-15">2026-12-15</time><span>LLVM: how one compiler toolkit lets C, Rust and Swift all run on Intel chips and phone chips</span></a></li>
@@ -319,6 +320,82 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-18-duolingo-spaced-repetition" data-topic="Duolingo spaced repetition (half-life regression)" data-domain="Consumer apps" data-date="2026-12-18">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Consumer apps</span>
+          <time datetime="2026-12-18">18 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Duolingo practice: how an app guesses which word you are about to forget</h2>
+        <p class="lede">You learn a few thousand words, but you can only practice a handful per session. Practice a word too soon and you waste time. Wait too long and it is gone. The design challenge: for every word and every learner, guess how fast they forget, and bring the word back at just the right moment.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Spaced repetition</dt><dd>A study method where you review something at growing gaps: soon after learning it, then after a day, then after a week, and so on.</dd></div>
+            <div><dt>Forgetting curve</dt><dd>The idea that memory fades with time in a smooth, predictable way, fast at first and then slower.</dd></div>
+            <div><dt>Half-life</dt><dd>Here, the time it takes for your chance of remembering a word to drop to 50%. A bigger half-life means a stronger memory.</dd></div>
+            <div><dt>Regression</dt><dd>A machine learning method that learns to predict a number (here, a half-life) from clues about the past.</dd></div>
+            <div><dt>Training data</dt><dd>Past examples the model learns from. Here: millions of real practice attempts, each marked as remembered or forgotten.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say you learned the Spanish word "biblioteca" this morning. Tonight you probably still know it. Next week, maybe not. Each time you answer it correctly, the memory sticks for longer. Each time you get it wrong, it resets.</p>
+          <p>Duolingo published a model for this in 2016 called <dfn class="term" title="A model that predicts how long a word will stay in a learner's memory, learned from real practice data.">half-life regression</dfn>. It has two parts. First, a simple <dfn class="term" title="The idea that memory fades smoothly with time since you last practiced.">forgetting curve</dfn>: your chance of remembering a word is 100% right after practice and halves every <dfn class="term" title="The time it takes for your chance of recalling a word to fall to 50%.">half-life</dfn> that passes. Second, a guess for that half-life, made by a <dfn class="term" title="A method that learns to predict a number from clues about the past.">regression</dfn> model. Its clues are things like how many times you have seen this word, how many times you got it right, and how many times wrong.</p>
+          <p>After every exercise, the app knows whether you remembered or not, so it can update the word's half-life and schedule the next review for when your chance of remembering has dropped low enough to be worth a nudge. Words you keep nailing drift further and further out.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: practice history feeds a model that estimates a half-life, which sets when the word is shown again, and your answer feeds back into the history. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-18-duolingo-spaced-repetition-d1-t 2026-12-18-duolingo-spaced-repetition-d1-d">
+              <title id="2026-12-18-duolingo-spaced-repetition-d1-t">The practice loop for one word</title>
+              <desc id="2026-12-18-duolingo-spaced-repetition-d1-d">Your history with a word goes into the model, which estimates a half-life. The half-life decides when the word is shown again. You answer, and the answer is added to the history.</desc>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="115" width="150" height="70" rx="10"/><text class="d-text" x="85" y="145" text-anchor="middle">Your history</text><text class="d-sub" x="85" y="167" text-anchor="middle">right / wrong counts</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="270" y="115" width="170" height="70" rx="10"/><text class="d-text" x="355" y="145" text-anchor="middle">Model</text><text class="d-sub" x="355" y="167" text-anchor="middle">guesses half-life</text></g>
+              <g class="d-node" style="--i:4"><rect x="570" y="115" width="180" height="70" rx="10"/><text class="d-text" x="660" y="145" text-anchor="middle">Practice again</text><text class="d-sub" x="660" y="167" text-anchor="middle">when recall gets low</text></g>
+              <path class="d-edge" style="--i:1" d="M160 150 L270 150"/>
+              <path class="d-arrow" style="--i:1" d="M270 150 L258 143 L258 157 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M440 150 L570 150"/>
+              <path class="d-arrow" style="--i:3" d="M570 150 L558 143 L558 157 Z"/>
+              <path class="d-edge" style="--i:5" d="M660 185 L660 250 L85 250 L85 185"/>
+              <path class="d-arrow" style="--i:5" d="M85 185 L78 197 L92 197 Z"/>
+              <text class="d-label" style="--i:5" x="372" y="240" text-anchor="middle">your answer is added</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M85 150 L355 150 L660 150 L660 250 L85 250 L85 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Every answer you give becomes new data for the next guess.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Older tools such as paper flashcard boxes use one fixed rule for everyone: for example, double the gap after each success. But people differ, and so do words. A short, common word is easier than a long, irregular one. A fixed rule cannot know that.</p>
+          <p>Because Duolingo has so many learners, it can learn the rule from <dfn class="term" title="Past examples a model learns from. Here, millions of real practice attempts marked as remembered or forgotten.">training data</dfn> instead of guessing it. The paper trained on a huge set of real practice records, and reported much lower prediction error than simpler schedules. The trade-off: the model is only as good as its data, and a half-life is a simplification of how memory really works.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Instead of one rule for everyone, the app learns how fast each word fades for each learner.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>The half-life regression model comes from a 2016 Duolingo research paper (Settles and Meeder, ACL), which I checked in this run along with its public code. I did not verify what Duolingo's production system uses today. Its practice and lesson selection has likely moved on and combines more signals than this paper describes, so treat this as the published idea, not the current app.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Old words keep popping up in new lessons.</strong> Their predicted recall has fallen, so they are due for a refresher.</li>
+            <li><strong>A mistake brings a word back sooner.</strong> A wrong answer shrinks its half-life, so the next review comes earlier.</li>
+            <li><strong>Two learners see different practice for the same course.</strong> Their histories differ, so the model's guesses differ.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Settles and Meeder, <a href="https://research.duolingo.com/papers/settles.acl16.pdf">A Trainable Spaced Repetition Model for Language Learning</a> (ACL 2016); the <a href="https://github.com/duolingo/halflife-regression">duolingo/halflife-regression</a> repository.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-17-rate-limiting" data-topic="API rate limiting (token bucket)" data-domain="Infra" data-date="2026-12-17">
       <header class="entry-head">
         <div class="entry-meta">
