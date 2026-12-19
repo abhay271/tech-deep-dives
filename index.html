@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-19-bluetooth-low-energy"><time datetime="2026-12-19">2026-12-19</time><span>Bluetooth Low Energy: how a tiny watch battery can talk to your phone for a year</span></a></li>
         <li><a href="#2026-12-18-duolingo-spaced-repetition"><time datetime="2026-12-18">2026-12-18</time><span>Duolingo practice: how an app guesses which word you are about to forget</span></a></li>
         <li><a href="#2026-12-17-rate-limiting"><time datetime="2026-12-17">2026-12-17</time><span>Rate limiting: how an API says "slow down" to one customer without slowing down everyone else</span></a></li>
         <li><a href="#2026-12-16-linux-scheduler"><time datetime="2026-12-16">2026-12-16</time><span>The Linux scheduler: how a few CPU cores keep hundreds of programs feeling like they all run at once</span></a></li>
@@ -320,6 +321,85 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-19-bluetooth-low-energy" data-topic="Bluetooth Low Energy" data-domain="Protocols" data-date="2026-12-19">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Protocols</span>
+          <time datetime="2026-12-19">19 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Bluetooth Low Energy: how a tiny watch battery can talk to your phone for a year</h2>
+        <p class="lede">A fitness band, a door lock or a tracker tag has a coin-sized battery and must stay connected to your phone for months. Radios are power hungry. The design challenge: let two devices find each other and exchange small bits of data while keeping the radio switched off almost all the time.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Bluetooth Low Energy (BLE)</dt><dd>A version of Bluetooth designed for tiny devices that send small messages and must run for months on a small battery.</dd></div>
+            <div><dt>Advertising</dt><dd>A device repeatedly shouting a short "I am here, this is what I am" message to anyone listening nearby.</dd></div>
+            <div><dt>Peripheral and central</dt><dd>The peripheral is the small gadget (a heart-rate strap). The central is the device that scans for it and connects, usually your phone.</dd></div>
+            <div><dt>Connection interval</dt><dd>The agreed gap between the short moments when two connected devices wake up and exchange messages.</dd></div>
+            <div><dt>GATT</dt><dd>The standard way a BLE device lays out its data: a menu of named values (like "battery level") that the phone can read, write or subscribe to.</dd></div>
+            <div><dt>Notification</dt><dd>A message the gadget pushes to the phone when a value changes, so the phone does not have to keep asking.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say you open a heart-rate app with a chest strap nearby. The strap does not wait for a phone to find it by sweeping the whole radio band. Instead, it sends a tiny <dfn class="term" title="A device repeatedly broadcasting a short message saying who it is and that it can be connected to.">advertising</dfn> message every so often, on just three fixed radio channels. Your phone listens on those same three channels, so the two meet quickly without a long search.</p>
+          <p>Once the phone picks the strap, they set up a connection. The phone is the <dfn class="term" title="The device that scans and starts connections, usually a phone. The small gadget is the peripheral.">central</dfn> and the strap is the peripheral. They agree on a <dfn class="term" title="The agreed gap between the short moments when connected devices wake up and talk.">connection interval</dfn>, for example one exchange every few tens of milliseconds, or much longer for a gadget that has little to say. Between those moments, both radios sleep. If the strap has nothing new, the exchange is just an empty "still here" message, then back to sleep.</p>
+          <p>What the strap actually says follows a standard menu called <dfn class="term" title="The standard way a BLE device lists its data as services and values the phone can read, write or subscribe to.">GATT</dfn>. The strap lists a "heart rate" service with a value in it. Your phone subscribes to that value, and the strap pushes a <dfn class="term" title="A message the gadget sends on its own when a value changes, so the phone does not need to ask again and again.">notification</dfn> each time it changes. Because the menu is standardised, any heart-rate app can talk to any heart-rate strap without special code for each brand.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a gadget advertises, the phone connects, then they exchange short data messages. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-19-bluetooth-low-energy-d1-t 2026-12-19-bluetooth-low-energy-d1-d">
+              <title id="2026-12-19-bluetooth-low-energy-d1-t">From advertising to a sleepy connection</title>
+              <desc id="2026-12-19-bluetooth-low-energy-d1-d">The gadget advertises. The phone hears it and asks to connect. After that they take turns waking briefly, and the gadget sends notifications with new values.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="110" width="170" height="80" rx="10"/><text class="d-text" x="95" y="145" text-anchor="middle">Gadget</text><text class="d-sub" x="95" y="167" text-anchor="middle">peripheral</text></g>
+              <g class="d-node accent" style="--i:0"><rect x="580" y="110" width="170" height="80" rx="10"/><text class="d-text" x="665" y="145" text-anchor="middle">Phone</text><text class="d-sub" x="665" y="167" text-anchor="middle">central</text></g>
+              <path class="d-edge" style="--i:1" d="M180 130 L580 130"/>
+              <path class="d-arrow" style="--i:1" d="M580 130 L568 123 L568 137 Z"/>
+              <text class="d-label" style="--i:1" x="380" y="118" text-anchor="middle">1. "I am here" (advertising)</text>
+              <path class="d-edge accent" style="--i:2" d="M580 160 L180 160"/>
+              <path class="d-arrow" style="--i:2" d="M180 160 L192 153 L192 167 Z"/>
+              <text class="d-label" style="--i:2" x="380" y="182" text-anchor="middle">2. connect, agree on wake-up gap</text>
+              <path class="d-edge" style="--i:3" d="M180 230 L580 230"/>
+              <path class="d-arrow" style="--i:3" d="M580 230 L568 223 L568 237 Z"/>
+              <text class="d-label" style="--i:3" x="380" y="256" text-anchor="middle">3. short wake-ups, new values pushed</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M180 130 L580 130"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M180 230 L580 230"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Find each other cheaply, agree on a schedule, then sleep between short chats.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Most of a small gadget's battery goes into the radio being on, either sending or just listening. So the whole protocol is built around turning the radio off. Using only three channels for advertising means a phone does not waste energy searching everywhere. A fixed schedule means neither side needs to listen "just in case". The trade-off is speed: BLE is fine for a heart rate or a lock command, but it is a poor fit for streaming a lot of data, and a long connection interval means the gadget reacts to you more slowly.</p>
+          <p>Another consequence: the cheap, always-shouting part is advertising, so it is used for more than finding a device. Some tracker tags and "is this thing nearby" features work purely from advertising messages that nearby phones overhear, without any connection at all.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Low energy mostly means a radio that is off, on a schedule both sides agreed to in advance.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the overall shape: advertising on three dedicated channels, central and peripheral roles, a negotiated connection interval, and GATT services with notifications. I left out exact timings, channel counts for data, pairing and encryption details, and newer features like Bluetooth 5 long range, because they vary by version and device. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A gadget shows up in a scan list before you pair with it.</strong> It has been advertising all along, and your phone just overheard it.</li>
+            <li><strong>A smart lock can feel slightly slow to react.</strong> Both sides sleep between wake-ups, so a command may wait for the next one.</li>
+            <li><strong>Any fitness app can read any brand of heart-rate strap.</strong> They share the same GATT menu for "heart rate".</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general Bluetooth Low Energy specification overviews (advertising, GATT, connection events). Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-18-duolingo-spaced-repetition" data-topic="Duolingo spaced repetition (half-life regression)" data-domain="Consumer apps" data-date="2026-12-18">
       <header class="entry-head">
         <div class="entry-meta">
