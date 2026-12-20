@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-20-query-planner"><time datetime="2026-12-20">2026-12-20</time><span>The query planner: how a database decides how to answer your question</span></a></li>
         <li><a href="#2026-12-19-bluetooth-low-energy"><time datetime="2026-12-19">2026-12-19</time><span>Bluetooth Low Energy: how a tiny watch battery can talk to your phone for a year</span></a></li>
         <li><a href="#2026-12-18-duolingo-spaced-repetition"><time datetime="2026-12-18">2026-12-18</time><span>Duolingo practice: how an app guesses which word you are about to forget</span></a></li>
         <li><a href="#2026-12-17-rate-limiting"><time datetime="2026-12-17">2026-12-17</time><span>Rate limiting: how an API says "slow down" to one customer without slowing down everyone else</span></a></li>
@@ -321,6 +322,87 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-20-query-planner" data-topic="Postgres query planner" data-domain="Databases" data-date="2026-12-20">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Databases</span>
+          <time datetime="2026-12-20">20 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">The query planner: how a database decides how to answer your question</h2>
+        <p class="lede">You write one line of SQL: "find this customer's orders." You never say how to look. The database could read every row or jump straight to the right ones, and the difference can be a thousand times in speed. The design challenge: pick a good method without trying them all.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Query planner</dt><dd>The part of the database that chooses how to run a query. It turns "what you want" into "which steps to take, in which order".</dd></div>
+            <div><dt>Sequential scan</dt><dd>Reading a whole table from start to finish and keeping the rows that match.</dd></div>
+            <div><dt>Index</dt><dd>A sorted lookup structure on a column, so the database can jump to matching rows instead of reading everything.</dd></div>
+            <div><dt>Statistics</dt><dd>A small summary the database keeps about each table, such as how many rows it has and how common each value is.</dd></div>
+            <div><dt>Cost estimate</dt><dd>The planner's guess, in made-up units, of how much work a plan will take. Lower is better.</dd></div>
+            <div><dt>EXPLAIN</dt><dd>A command that shows the plan the planner picked, without hiding anything, so you can see why a query is slow.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Take a table of ten million orders and the query "orders for customer 42". SQL says what you want, not how to get it. The <dfn class="term" title="The part of the database that decides which steps to run, and in what order, to answer a query.">query planner</dfn> is the piece that decides how.</p>
+          <p>For this one query there are at least two honest options. A <dfn class="term" title="Reading the whole table from start to finish and keeping matching rows.">sequential scan</dfn> reads all ten million rows. An <dfn class="term" title="A sorted lookup structure on a column that lets the database jump straight to matching rows.">index</dfn> lookup jumps to customer 42's rows and reads only those. With a join across several tables, the choices multiply: which table to start with, and how to match rows between them.</p>
+          <p>Postgres does not run each option to see which is faster. It works out a <dfn class="term" title="The planner's guess, in made-up units, of how much work a plan will take.">cost estimate</dfn> for each candidate, using <dfn class="term" title="A small summary the database keeps about a table: row count, how common values are, and so on.">statistics</dfn> it collected earlier. If customer 42 has 20 orders, the index wins easily. If the query asks for a value that matches half the table, the planner knows jumping around would be slower than just reading everything in order, and picks the sequential scan.</p>
+          <p>It then hands the cheapest plan to the executor, which actually runs it. You can see the choice with <dfn class="term" title="A command that prints the plan the planner chose, so you can see why a query is fast or slow.">EXPLAIN</dfn>.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a query goes to the planner, which uses statistics to compare plans and sends the cheapest one to the executor. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-20-query-planner-d1-t 2026-12-20-query-planner-d1-d">
+              <title id="2026-12-20-query-planner-d1-t">From SQL to a chosen plan</title>
+              <desc id="2026-12-20-query-planner-d1-d">A SQL query enters the planner. The planner reads table statistics, estimates the cost of a few candidate plans, and passes the cheapest one to the executor.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="110" width="140" height="80" rx="10"/><text class="d-text" x="80" y="145" text-anchor="middle">SQL query</text><text class="d-sub" x="80" y="167" text-anchor="middle">what you want</text></g>
+              <g class="d-node accent" style="--i:1"><rect x="250" y="110" width="170" height="80" rx="10"/><text class="d-text" x="335" y="145" text-anchor="middle">Planner</text><text class="d-sub" x="335" y="167" text-anchor="middle">compares costs</text></g>
+              <g class="d-node alt" style="--i:2"><rect x="250" y="12" width="170" height="64" rx="10"/><text class="d-text" x="335" y="40" text-anchor="middle">Statistics</text><text class="d-sub" x="335" y="60" text-anchor="middle">row counts, value mix</text></g>
+              <g class="d-node" style="--i:3"><rect x="610" y="110" width="140" height="80" rx="10"/><text class="d-text" x="680" y="145" text-anchor="middle">Executor</text><text class="d-sub" x="680" y="167" text-anchor="middle">runs the plan</text></g>
+              <path class="d-edge" style="--i:1" d="M150 150 L250 150"/>
+              <path class="d-arrow" style="--i:1" d="M250 150 L238 143 L238 157 Z"/>
+              <path class="d-edge alt" style="--i:2" d="M335 76 L335 110"/>
+              <path class="d-arrow" style="--i:2" d="M335 110 L328 98 L342 98 Z"/>
+              <path class="d-edge accent" style="--i:3" d="M420 150 L610 150"/>
+              <path class="d-arrow" style="--i:3" d="M610 150 L598 143 L598 157 Z"/>
+              <text class="d-label" style="--i:3" x="515" y="138" text-anchor="middle">cheapest plan</text>
+              <text class="d-label" style="--i:1" x="335" y="225" text-anchor="middle">e.g. index lookup: cost 8</text>
+              <text class="d-label" style="--i:2" x="335" y="250" text-anchor="middle">vs. full scan: cost 180000</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M150 150 L250 150 L420 150 L610 150"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The planner guesses the work of each option from statistics, then runs only the cheapest. The two cost numbers are made-up examples.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Because you only say what you want, the database is free to change how it gets it as the data changes. The same query can use an index when the table is small and selective, then switch to a full scan when it is not. That freedom is the whole point of SQL.</p>
+          <p>The price is that the planner works from guesses. Measuring every option for real would cost more than just answering the query, so it relies on a compact summary. Summaries go stale, and they miss patterns such as two columns that always go together. When the guess is badly off, the planner picks a bad plan with total confidence.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">A slow query is often not a slow database. It is a planner working from a wrong guess.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the overall idea: cost-based planning from table statistics, a choice between scan types and join orders, EXPLAIN, and statistics refreshed by ANALYZE (which autovacuum also runs). I left out the exact cost formulas, the join algorithms and how Postgres searches large join orders, and the example cost numbers are illustrative, not real output. Written from memory of the Postgres documentation; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A query that was fast for months suddenly gets slow.</strong> The data grew or changed shape, the statistics went stale, and the planner started choosing a worse plan.</li>
+            <li><strong>Adding an index sometimes changes nothing.</strong> The planner only uses it if its estimate says it is cheaper, and for a value that matches most rows it is not.</li>
+            <li><strong>Running ANALYZE can fix a slow query with no code change.</strong> Fresh statistics give the planner better guesses.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: PostgreSQL documentation on planner/optimizer, EXPLAIN and planner statistics. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-19-bluetooth-low-energy" data-topic="Bluetooth Low Energy" data-domain="Protocols" data-date="2026-12-19">
       <header class="entry-head">
         <div class="entry-meta">
