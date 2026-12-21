@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-21-debugger-breakpoints"><time datetime="2026-12-21">2026-12-21</time><span>Debugger breakpoints: how a program can be frozen on exactly the line you clicked</span></a></li>
         <li><a href="#2026-12-20-query-planner"><time datetime="2026-12-20">2026-12-20</time><span>The query planner: how a database decides how to answer your question</span></a></li>
         <li><a href="#2026-12-19-bluetooth-low-energy"><time datetime="2026-12-19">2026-12-19</time><span>Bluetooth Low Energy: how a tiny watch battery can talk to your phone for a year</span></a></li>
         <li><a href="#2026-12-18-duolingo-spaced-repetition"><time datetime="2026-12-18">2026-12-18</time><span>Duolingo practice: how an app guesses which word you are about to forget</span></a></li>
@@ -322,6 +323,87 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-21-debugger-breakpoints" data-topic="Debugger breakpoints (ptrace)" data-domain="Dev tools" data-date="2026-12-21">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Dev tools</span>
+          <time datetime="2026-12-21">21 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Debugger breakpoints: how a program can be frozen on exactly the line you clicked</h2>
+        <p class="lede">You click next to a line of code, run your program, and it stops right there, with every variable ready to inspect. The program is just machine instructions running on a CPU, which has no idea what a "line" is. The design challenge: stop a running program at a chosen spot without rewriting or slowing the rest of it.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Debugger</dt><dd>A tool that runs another program under its control, so you can pause it, look at its variables and step through it.</dd></div>
+            <div><dt>Breakpoint</dt><dd>A spot in the program where you have asked the debugger to pause it.</dd></div>
+            <div><dt>Trap instruction</dt><dd>A special one-byte CPU instruction whose only job is to make the CPU stop and hand control to the operating system. On x86 chips it is called <code>int3</code>.</dd></div>
+            <div><dt>Signal</dt><dd>A small message the operating system sends to a program to tell it something happened. A trap shows up as a signal called SIGTRAP.</dd></div>
+            <div><dt>ptrace</dt><dd>The Linux feature that lets one process (the debugger) watch and control another: read its memory, change it, and be told when it stops.</dd></div>
+            <div><dt>Debug info</dt><dd>Extra data the compiler saves alongside the program, mapping machine instructions back to source lines and variable names.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say you set a breakpoint on line 42 of your code. First the <dfn class="term" title="A tool that runs another program under its control so you can pause it and look inside.">debugger</dfn> has to turn "line 42" into a memory address. That is what <dfn class="term" title="Extra data the compiler stores that maps machine instructions back to source lines and variable names.">debug info</dfn> is for: the compiler saved a map from lines to addresses.</p>
+          <p>Then comes the surprising trick. The debugger saves the one byte of machine code at that address, and overwrites it with a <dfn class="term" title="A one-byte CPU instruction that deliberately stops the program and hands control to the operating system. On x86 it is int3.">trap instruction</dfn>. Your program is otherwise untouched, and it runs at full speed until the CPU reaches that byte.</p>
+          <p>When it does, the CPU stops and the operating system sends the program a <dfn class="term" title="A small message from the operating system telling a program something happened. A trap arrives as SIGTRAP.">signal</dfn>. On Linux the debugger is controlling your program through <dfn class="term" title="The Linux feature that lets one process watch and control another: read its memory, change it, and be told when it stops.">ptrace</dfn>, so instead of the program handling the signal, the debugger is woken up and told "it stopped here". Now your program is frozen, and the debugger can read its memory and registers to show you the variables.</p>
+          <p>To continue, the debugger has to undo its trick. It puts the original byte back, moves the program counter back by one so the real instruction runs, executes just that one instruction, then writes the trap back in and lets the program go. That way the breakpoint still works the next time that line is reached, for example in a loop.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: the debugger patches a trap into the program, the CPU hits it, and the debugger is woken up. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-21-debugger-breakpoints-d1-t 2026-12-21-debugger-breakpoints-d1-d">
+              <title id="2026-12-21-debugger-breakpoints-d1-t">How a breakpoint stops a program</title>
+              <desc id="2026-12-21-debugger-breakpoints-d1-d">The debugger writes a trap byte into the running program's code. When the program reaches it, the operating system pauses the program and wakes the debugger, which shows the user the current state.</desc>
+              <g class="d-node accent" style="--i:0"><rect x="10" y="110" width="150" height="80" rx="10"/><text class="d-text" x="85" y="145" text-anchor="middle">Debugger</text><text class="d-sub" x="85" y="167" text-anchor="middle">your tool</text></g>
+              <g class="d-node" style="--i:2"><rect x="300" y="110" width="160" height="80" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">Your program</text><text class="d-sub" x="380" y="167" text-anchor="middle">trap byte inside</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="600" y="110" width="150" height="80" rx="10"/><text class="d-text" x="675" y="145" text-anchor="middle">Operating system</text><text class="d-sub" x="675" y="167" text-anchor="middle">kernel</text></g>
+              <path class="d-edge accent" style="--i:1" d="M160 135 L300 135"/>
+              <path class="d-arrow" style="--i:1" d="M300 135 L288 128 L288 142 Z"/>
+              <text class="d-label" style="--i:1" x="230" y="122" text-anchor="middle">1. patch byte</text>
+              <path class="d-edge" style="--i:3" d="M460 135 L600 135"/>
+              <path class="d-arrow" style="--i:3" d="M600 135 L588 128 L588 142 Z"/>
+              <text class="d-label" style="--i:3" x="530" y="122" text-anchor="middle">2. hits trap</text>
+              <path class="d-edge alt" style="--i:5" d="M675 190 L675 250 L85 250 L85 190"/>
+              <path class="d-arrow" style="--i:5" d="M85 190 L78 202 L92 202 Z"/>
+              <text class="d-label" style="--i:5" x="380" y="240" text-anchor="middle">3. "it stopped here", wake the debugger</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 135 L300 135"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M675 190 L675 250 L85 250 L85 190"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The debugger edits one byte of the program, then waits to be told when the CPU reaches it.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>The obvious alternative is for the debugger to check, before every instruction, "is this a breakpoint?" That would make the program run many times slower, all the time, just in case. Patching a trap into the code costs nothing until the exact moment you care about. Everything else runs at full speed, because the CPU itself does the watching.</p>
+          <p>The price is that the debugger is changing the program's memory behind its back. That is safe because the debugger hides it: when you ask to see the code at that spot, it shows you the original byte, not its own trap. The cost shows up in other ways, such as programs that check their own code for tampering and notice the edit.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">A breakpoint is not the debugger watching your program. It is one byte planted in the program, waiting to be stepped on.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the software breakpoint trick on x86 Linux: saving a byte, writing <code>int3</code>, getting SIGTRAP via ptrace, restoring the byte, backing up the program counter and single-stepping. Other CPUs use their own trap instruction, and real debuggers have extra details I left out (threads, shared libraries, how conditional breakpoints are checked). I also skipped hardware watchpoints, where the CPU's own debug registers watch an address instead of patching code. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A program with many breakpoints still runs fast.</strong> Nothing checks each line. The CPU only stops when it steps on one of the planted bytes.</li>
+            <li><strong>Optimised builds are hard to debug.</strong> The compiler reorders and removes code, so a source line may map to several places or none, and the map from lines to addresses gets fuzzy.</li>
+            <li><strong>You can only attach a debugger to programs you are allowed to control.</strong> ptrace lets one process rewrite another's memory, so the operating system restricts who can use it.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: Linux ptrace(2) man page, the GDB internals documentation on breakpoints, and the Intel x86 manual on int3. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-20-query-planner" data-topic="Postgres query planner" data-domain="Databases" data-date="2026-12-20">
       <header class="entry-head">
         <div class="entry-meta">
