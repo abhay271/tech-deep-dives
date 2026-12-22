@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-22-feature-flags"><time datetime="2026-12-22">2026-12-22</time><span>Feature flags: how an app ships a new feature to 1% of users, then switches it off in seconds</span></a></li>
         <li><a href="#2026-12-21-debugger-breakpoints"><time datetime="2026-12-21">2026-12-21</time><span>Debugger breakpoints: how a program can be frozen on exactly the line you clicked</span></a></li>
         <li><a href="#2026-12-20-query-planner"><time datetime="2026-12-20">2026-12-20</time><span>The query planner: how a database decides how to answer your question</span></a></li>
         <li><a href="#2026-12-19-bluetooth-low-energy"><time datetime="2026-12-19">2026-12-19</time><span>Bluetooth Low Energy: how a tiny watch battery can talk to your phone for a year</span></a></li>
@@ -323,6 +324,87 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-22-feature-flags" data-topic="Feature flags and gradual rollouts" data-domain="Infra" data-date="2026-12-22">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Infra</span>
+          <time datetime="2026-12-22">22 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Feature flags: how an app ships a new feature to 1% of users, then switches it off in seconds</h2>
+        <p class="lede">You open an app and a friend's copy looks different: they have the new design, you do not. Big apps release changes to a few people first and watch for trouble. The design challenge: show different users different behavior, and change who sees what instantly, without shipping a new version of the code.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Feature flag</dt><dd>An if-statement in the code whose answer comes from a setting you can change while the app runs, instead of from the code itself.</dd></div>
+            <div><dt>Deploy and release</dt><dd>Deploying means putting new code on the servers. Releasing means letting users actually see the new behavior. Flags let you do these at different times.</dd></div>
+            <div><dt>Gradual rollout</dt><dd>Turning a feature on for a small share of users first, then more and more, while watching for problems.</dd></div>
+            <div><dt>Hashing</dt><dd>Turning any input, like a user id, into a number in a fixed, repeatable way. The same input always gives the same number.</dd></div>
+            <div><dt>Kill switch</dt><dd>A flag whose job is to turn a feature off fast when something goes wrong.</dd></div>
+            <div><dt>Streaming update</dt><dd>The flag service keeps a connection open to your servers and pushes changes down it the moment they happen.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say a team has built a new checkout page. In the code, they write something like "if the new-checkout <dfn class="term" title="An if-statement in the code whose answer comes from a setting you can change while the app is running.">feature flag</dfn> is on for this user, show the new page, otherwise the old one." The new code is deployed to every server, but for everyone the flag is off, so nothing changes yet. That is the key split: <dfn class="term" title="Deploy means putting new code on servers. Release means letting users see the new behavior.">deploying</dfn> code and releasing it become two separate steps.</p>
+          <p>Where does the answer come from? A flag service holds the rules, such as "on for employees, on for 1% of everyone else". Each app server keeps a copy of those rules in memory and checks them locally. Asking a far-away service on every page view would be slow, and would break the app if the service went down.</p>
+          <p>The "1%" part is done with <dfn class="term" title="Turning an input, like a user id, into a number in a fixed, repeatable way.">hashing</dfn>. The server combines the flag name with the user's id, turns that into a number from 0 to 99, and checks whether it is below the rollout percentage. The same user always lands on the same number, so they do not flip between old and new on every refresh. Raising 1% to 5% keeps the first 1% included and adds more people.</p>
+          <p>When someone changes a rule, the flag service pushes the update to the servers over a <dfn class="term" title="The flag service keeps a connection open to your servers and sends changes down it the moment they happen.">streaming</dfn> connection, so it takes effect within moments, with no new deploy.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a person edits a flag rule, the flag service pushes it to app servers, which decide per user. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-22-feature-flags-d1-t 2026-12-22-feature-flags-d1-d">
+              <title id="2026-12-22-feature-flags-d1-t">How a flag change reaches users</title>
+              <desc id="2026-12-22-feature-flags-d1-d">An engineer edits a flag rule in the flag service. The service pushes the new rules to the app server, which keeps them in memory and decides for each user whether they see the new or old version.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="110" width="150" height="80" rx="10"/><text class="d-text" x="85" y="145" text-anchor="middle">Engineer</text><text class="d-sub" x="85" y="167" text-anchor="middle">edits the rule</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="110" width="160" height="80" rx="10"/><text class="d-text" x="380" y="145" text-anchor="middle">Flag service</text><text class="d-sub" x="380" y="167" text-anchor="middle">holds the rules</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="600" y="110" width="150" height="80" rx="10"/><text class="d-text" x="675" y="145" text-anchor="middle">App server</text><text class="d-sub" x="675" y="167" text-anchor="middle">decides per user</text></g>
+              <path class="d-edge" style="--i:1" d="M160 135 L300 135"/>
+              <path class="d-arrow" style="--i:1" d="M300 135 L288 128 L288 142 Z"/>
+              <text class="d-label" style="--i:1" x="230" y="122" text-anchor="middle">1. change</text>
+              <path class="d-edge accent" style="--i:3" d="M460 135 L600 135"/>
+              <path class="d-arrow" style="--i:3" d="M600 135 L588 128 L588 142 Z"/>
+              <text class="d-label" style="--i:3" x="530" y="122" text-anchor="middle">2. push</text>
+              <path class="d-edge alt" style="--i:5" d="M675 190 L675 250"/>
+              <path class="d-arrow" style="--i:5" d="M675 250 L668 238 L682 238 Z"/>
+              <text class="d-label" style="--i:5" x="675" y="275" text-anchor="middle">3. new or old page, per user</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 135 L300 135 L460 135 L600 135"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>A rule change travels to the servers; each server then answers "new or old?" by itself.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>The old way to undo a bad release is to deploy the previous version, which can take many minutes while users keep hitting the bug. With a flag, undoing it means flipping one setting. A flag made for this is called a <dfn class="term" title="A flag whose job is to turn a feature off quickly when something goes wrong.">kill switch</dfn>.</p>
+          <p>Rolling out to a small slice first also limits the damage: if the new checkout has a bug, 1% of users see it, not everyone. Teams watch error rates for that slice before widening it.</p>
+          <p>The price is complexity. Every flag is a branch in the code, and with many flags the number of combinations grows, so some are never tested together. Old flags that are no longer needed pile up as dead branches unless someone removes them.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">Shipping code and showing it to users are two different decisions. Flags let you make them at different times.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the general pattern: rules evaluated locally in the app, a hash of flag plus user id for stable percentage rollouts, and updates pushed from a flag service. Real products (LaunchDarkly, Unleash, internal systems at large companies) differ in details such as streaming versus polling, how they handle a flag service outage, and how targeting rules are written. I did not check any one product's design here. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Your friend sees a new design and you do not.</strong> Your user ids hash to different numbers, and theirs fell under the rollout percentage.</li>
+            <li><strong>A feature appears or vanishes without an app update.</strong> The code was already there, and only the flag changed.</li>
+            <li><strong>A bad launch is often "fixed" within minutes.</strong> Nobody wrote a fix; they turned the flag off.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general engineering writing on feature toggles (for example Martin Fowler's article on feature toggles) and public documentation of flag services. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-21-debugger-breakpoints" data-topic="Debugger breakpoints (ptrace)" data-domain="Dev tools" data-date="2026-12-21">
       <header class="entry-head">
         <div class="entry-meta">
