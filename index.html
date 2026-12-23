@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-23-virtual-memory"><time datetime="2026-12-23">2026-12-23</time><span>Virtual memory: how every program on your laptop believes it owns all the memory</span></a></li>
         <li><a href="#2026-12-22-feature-flags"><time datetime="2026-12-22">2026-12-22</time><span>Feature flags: how an app ships a new feature to 1% of users, then switches it off in seconds</span></a></li>
         <li><a href="#2026-12-21-debugger-breakpoints"><time datetime="2026-12-21">2026-12-21</time><span>Debugger breakpoints: how a program can be frozen on exactly the line you clicked</span></a></li>
         <li><a href="#2026-12-20-query-planner"><time datetime="2026-12-20">2026-12-20</time><span>The query planner: how a database decides how to answer your question</span></a></li>
@@ -324,6 +325,90 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-23-virtual-memory" data-topic="Virtual memory and page tables" data-domain="OS/runtime internals" data-date="2026-12-23">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">OS/runtime internals</span>
+          <time datetime="2026-12-23">23 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Virtual memory: how every program on your laptop believes it owns all the memory</h2>
+        <p class="lede">Your browser, your editor and a game all run at once, and each one reads and writes "its own" memory without ever bumping into the others. If one crashes, the rest carry on. The design challenge: share one pile of physical memory between many programs that must not be able to see or break each other.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Physical memory (RAM)</dt><dd>The actual memory chips in the machine. There is one set of them, shared by everything that runs.</dd></div>
+            <div><dt>Virtual address</dt><dd>The memory address a program sees and uses. It is not a real location in the chips; it gets translated into one.</dd></div>
+            <div><dt>Page</dt><dd>A small fixed-size chunk of memory, commonly 4 kilobytes. The system moves and maps memory one page at a time.</dd></div>
+            <div><dt>Page table</dt><dd>A lookup table, kept for each program, that says which real page of RAM each of its virtual pages is currently stored in.</dd></div>
+            <div><dt>MMU</dt><dd>A part of the CPU that translates virtual addresses to real ones on every memory access, using the page table.</dd></div>
+            <div><dt>Page fault</dt><dd>What happens when a program touches a page that has no real memory behind it right now. The CPU stops the program and asks the operating system what to do.</dd></div>
+            <div><dt>TLB</dt><dd>A tiny cache inside the CPU that remembers recent translations, so most accesses skip the page table lookup.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Suppose two programs both write to the address <code>0x1000</code>. They do not collide. Each program only ever sees <dfn class="term" title="The memory address a program uses. It is translated into a real location in the memory chips.">virtual addresses</dfn>, and the CPU translates each one into a spot in real <dfn class="term" title="The actual memory chips in the machine, shared by everything that runs.">RAM</dfn> before touching anything. Program A's <code>0x1000</code> and program B's <code>0x1000</code> land in two different places.</p>
+          <p>The translation works one <dfn class="term" title="A small fixed-size chunk of memory, commonly 4 kilobytes.">page</dfn> at a time. The operating system keeps a <dfn class="term" title="A per-program lookup table saying which real page of RAM holds each virtual page.">page table</dfn> for every program, and a part of the CPU called the <dfn class="term" title="The part of the CPU that translates virtual addresses into real ones on every memory access.">MMU</dfn> reads it on every access. A program has no way to name a page that is not in its table, so it cannot reach anyone else's memory. Protection is not a rule the program is asked to follow; there is simply no address that leads there.</p>
+          <p>Because the table is just a table, the operating system can play tricks with it. A page can be marked read-only. It can point at the same real page from two programs, which is how shared libraries are loaded once and used by many. And an entry can say "not in RAM right now". When a program touches such a page, the CPU triggers a <dfn class="term" title="The CPU stops the program because it touched a page with no real memory behind it, and asks the operating system what to do.">page fault</dfn> and hands control to the operating system. The OS may then fetch the page from disk, or give the program a fresh blank page, and resume as if nothing happened. This is how a program can start running before all of it is loaded, and how a machine can juggle more programs than fit in RAM.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: two programs use the same virtual address, the MMU translates each to a different place in RAM. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-23-virtual-memory-d1-t 2026-12-23-virtual-memory-d1-d">
+              <title id="2026-12-23-virtual-memory-d1-t">One virtual address, two different real locations</title>
+              <desc id="2026-12-23-virtual-memory-d1-d">Program A and program B both use address 0x1000. The MMU in the CPU translates each one using that program's own page table, so A's address lands in one page of RAM and B's lands in a different page.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="40" width="160" height="80" rx="10"/><text class="d-text" x="90" y="75" text-anchor="middle">Program A</text><text class="d-sub" x="90" y="97" text-anchor="middle">uses 0x1000</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="180" width="160" height="80" rx="10"/><text class="d-text" x="90" y="215" text-anchor="middle">Program B</text><text class="d-sub" x="90" y="237" text-anchor="middle">uses 0x1000</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="110" width="170" height="80" rx="10"/><text class="d-text" x="385" y="145" text-anchor="middle">MMU</text><text class="d-sub" x="385" y="167" text-anchor="middle">reads page tables</text></g>
+              <g class="d-node" style="--i:4"><rect x="600" y="40" width="150" height="80" rx="10"/><text class="d-text" x="675" y="75" text-anchor="middle">RAM page 1</text><text class="d-sub" x="675" y="97" text-anchor="middle">A's data</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="600" y="180" width="150" height="80" rx="10"/><text class="d-text" x="675" y="215" text-anchor="middle">RAM page 2</text><text class="d-sub" x="675" y="237" text-anchor="middle">B's data</text></g>
+              <path class="d-edge" style="--i:1" d="M170 80 L240 80 L240 135 L300 135"/>
+              <path class="d-arrow" style="--i:1" d="M300 135 L288 128 L288 142 Z"/>
+              <path class="d-edge alt" style="--i:1" d="M170 220 L240 220 L240 165 L300 165"/>
+              <path class="d-arrow" style="--i:1" d="M300 165 L288 158 L288 172 Z"/>
+              <text class="d-label" style="--i:1" x="200" y="150" text-anchor="middle">1. address</text>
+              <path class="d-edge" style="--i:3" d="M470 135 L530 135 L530 80 L600 80"/>
+              <path class="d-arrow" style="--i:3" d="M600 80 L588 73 L588 87 Z"/>
+              <path class="d-edge alt" style="--i:3" d="M470 165 L530 165 L530 220 L600 220"/>
+              <path class="d-arrow" style="--i:3" d="M600 220 L588 213 L588 227 Z"/>
+              <text class="d-label" style="--i:3" x="545" y="155" text-anchor="start">2. real page</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M170 80 L240 80 L240 135 L300 135 L470 135 L530 135 L530 80 L600 80"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M170 220 L240 220 L240 165 L300 165 L470 165 L530 165 L530 220 L600 220"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The same address from two programs goes through two different page tables and ends up in two different places.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Early machines let programs use real addresses directly. Any bug in one program could scribble over another, or over the operating system itself, and every program had to be built knowing exactly where in memory it would sit. Giving each program its own private view fixes both problems at once: programs can be written as if they are alone, and a wild pointer can only damage its own owner.</p>
+          <p>The price is that every single memory access now needs a translation, and the page table itself lives in memory. Doing a full lookup each time would make everything painfully slow. So the CPU keeps a small cache of recent translations, the <dfn class="term" title="A tiny cache inside the CPU that remembers recent address translations.">TLB</dfn>, and most accesses hit it. Switching between programs means switching page tables, which makes that cache less useful for a while, one of the hidden costs of context switches.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">A program cannot be stopped from touching another program's memory by a rule. It is stopped because that memory has no address in its world.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the core idea: per-process virtual addresses, page tables walked by the MMU, a TLB cache, and page faults handled by the OS. I simplified details that vary by CPU and OS: modern 64-bit machines use several levels of page tables rather than one flat table, and page sizes other than 4 KB exist. I left out swapping policy, huge pages and the security fixes added after CPU bugs like Meltdown. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>One crashing app does not take down the others.</strong> Its wild accesses can only hit pages in its own table, and touching an unmapped page just gets that one program stopped.</li>
+            <li><strong>A huge program starts almost instantly.</strong> The OS maps the file but loads pages only when a page fault shows they are needed.</li>
+            <li><strong>Your computer slows down badly when you open too much.</strong> Pages get pushed out to disk to make room, and every page fault that has to read one back is far slower than RAM.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: operating systems textbooks on paging (for example Operating Systems: Three Easy Pieces, chapters on address translation and paging), and the Linux kernel documentation on memory management. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-22-feature-flags" data-topic="Feature flags and gradual rollouts" data-domain="Infra" data-date="2026-12-22">
       <header class="entry-head">
         <div class="entry-meta">
