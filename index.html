@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-24-ticket-seat-holds"><time datetime="2026-12-24">2026-12-24</time><span>Ticket booking: how two people can click the same seat and only one gets it</span></a></li>
         <li><a href="#2026-12-23-virtual-memory"><time datetime="2026-12-23">2026-12-23</time><span>Virtual memory: how every program on your laptop believes it owns all the memory</span></a></li>
         <li><a href="#2026-12-22-feature-flags"><time datetime="2026-12-22">2026-12-22</time><span>Feature flags: how an app ships a new feature to 1% of users, then switches it off in seconds</span></a></li>
         <li><a href="#2026-12-21-debugger-breakpoints"><time datetime="2026-12-21">2026-12-21</time><span>Debugger breakpoints: how a program can be frozen on exactly the line you clicked</span></a></li>
@@ -325,6 +326,90 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-24-ticket-seat-holds" data-topic="Ticket booking seat holds" data-domain="Consumer apps" data-date="2026-12-24">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Consumer apps</span>
+          <time datetime="2026-12-24">24 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Ticket booking: how two people can click the same seat and only one gets it</h2>
+        <p class="lede">A big concert goes on sale and thousands of people tap seat 14 in row F at the same moment. The seat is picked, a countdown starts, and if you are too slow it goes back on sale. The design challenge: never sell one seat twice, without making everyone wait in a single line.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Race condition</dt><dd>A bug where the result depends on which of two simultaneous actions happens to run first. Two buyers both being told "yes, it's free" is the classic example.</dd></div>
+            <div><dt>Atomic</dt><dd>An operation that either fully happens or does not happen at all, and that nothing else can slip into the middle of.</dd></div>
+            <div><dt>Hold (reservation)</dt><dd>A temporary claim on a seat. It belongs to you for a few minutes while you pay, then it expires.</dd></div>
+            <div><dt>TTL (time to live)</dt><dd>An expiry time attached to a piece of data. When it runs out, the data is removed automatically.</dd></div>
+            <div><dt>Waiting room (queue)</dt><dd>A page that lets only a limited number of visitors into the booking flow at a time and makes the rest wait their turn.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>The naive way to book a seat is to check "is it free?" and then write "it's mine". Between those two steps there is a gap. If two people both check inside that gap, both are told yes, and you have a <dfn class="term" title="A bug where the outcome depends on which of two simultaneous actions runs first.">race condition</dfn>: one seat, two buyers.</p>
+          <p>So the check and the claim are merged into one step that nothing can interrupt, called an <dfn class="term" title="An operation that either fully happens or not at all, with nothing able to slip into the middle.">atomic</dfn> operation. In effect the database is told: "mark this seat as held by me, but only if it is still free." Thousands of requests may arrive together, but for a single seat exactly one of them succeeds. Everyone else gets "sorry, that seat was just taken" right away.</p>
+          <p>That success does not mean you bought the seat yet. It gives you a <dfn class="term" title="A temporary claim on a seat that belongs to you for a few minutes while you pay.">hold</dfn>. The hold has a <dfn class="term" title="An expiry time on a piece of data. When it runs out, the data is removed automatically.">TTL</dfn>, for example a few minutes. If you pay in time, the hold becomes a sale. If you wander off, the hold expires and the seat becomes free for the next person. Nobody has to remember to clean up.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: two buyers request the same seat, the seat store grants a hold to one and refuses the other. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-24-ticket-seat-holds-d1-t 2026-12-24-ticket-seat-holds-d1-d">
+              <title id="2026-12-24-ticket-seat-holds-d1-t">Two buyers, one seat</title>
+              <desc id="2026-12-24-ticket-seat-holds-d1-d">Buyer A and buyer B both ask for seat F14. The seat store handles the requests one at a time for that seat. The first gets a timed hold; the second is told the seat is taken.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="40" width="150" height="80" rx="10"/><text class="d-text" x="85" y="75" text-anchor="middle">Buyer A</text><text class="d-sub" x="85" y="97" text-anchor="middle">wants F14</text></g>
+              <g class="d-node alt" style="--i:0"><rect x="10" y="180" width="150" height="80" rx="10"/><text class="d-text" x="85" y="215" text-anchor="middle">Buyer B</text><text class="d-sub" x="85" y="237" text-anchor="middle">wants F14</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="110" width="170" height="80" rx="10"/><text class="d-text" x="385" y="145" text-anchor="middle">Seat store</text><text class="d-sub" x="385" y="167" text-anchor="middle">hold only if free</text></g>
+              <g class="d-node" style="--i:4"><rect x="600" y="40" width="150" height="80" rx="10"/><text class="d-text" x="675" y="75" text-anchor="middle">Hold granted</text><text class="d-sub" x="675" y="97" text-anchor="middle">expires if unpaid</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="600" y="180" width="150" height="80" rx="10"/><text class="d-text" x="675" y="215" text-anchor="middle">Seat taken</text><text class="d-sub" x="675" y="237" text-anchor="middle">pick another</text></g>
+              <path class="d-edge" style="--i:1" d="M160 80 L240 80 L240 135 L300 135"/>
+              <path class="d-arrow" style="--i:1" d="M300 135 L288 128 L288 142 Z"/>
+              <path class="d-edge alt" style="--i:1" d="M160 220 L240 220 L240 165 L300 165"/>
+              <path class="d-arrow" style="--i:1" d="M300 165 L288 158 L288 172 Z"/>
+              <text class="d-label" style="--i:1" x="200" y="150" text-anchor="middle">1. request</text>
+              <path class="d-edge" style="--i:3" d="M470 135 L530 135 L530 80 L600 80"/>
+              <path class="d-arrow" style="--i:3" d="M600 80 L588 73 L588 87 Z"/>
+              <path class="d-edge alt" style="--i:3" d="M470 165 L530 165 L530 220 L600 220"/>
+              <path class="d-arrow" style="--i:3" d="M600 220 L588 213 L588 227 Z"/>
+              <text class="d-label" style="--i:3" x="545" y="155" text-anchor="start">2. one wins</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 80 L240 80 L240 135 L300 135 L470 135 L530 135 L530 80 L600 80"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 220 L240 220 L240 165 L300 165 L470 165 L530 165 L530 220 L600 220"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Both requests arrive together, but only the first to be processed for that seat gets the hold.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Why not just sell tickets first come, first served and settle up later? Because overselling a seat is a real-world mess: two people arrive at the venue with the same ticket. It is much better to say no early than to apologise later.</p>
+          <p>Why a hold instead of selling instantly? Paying takes time. Cards get declined, people hesitate. If a seat stayed locked until you finished, one person abandoning checkout would block it forever. The timer is the compromise: you get a fair chance to pay, and the seat is never stuck.</p>
+          <p>The hard part is a hot event. Every request is fighting over a small set of seats, and the system itself can fall over. Many sites add a <dfn class="term" title="A page that lets only a limited number of visitors into the booking flow at a time and makes the rest wait.">waiting room</dfn> in front: it lets a controlled trickle of people into the seat map, so the seat store only sees traffic it can handle.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">"Is it free?" and "it's mine" must be one step, not two. Any gap between them is where double-booking lives.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the general pattern: an atomic conditional claim, a timed hold, and a waiting room under heavy load. I did not check how any specific company (Ticketmaster, BookMyShow and others) builds this, and they surely differ: some use a relational database with row locks, some use a fast in-memory store with expiring keys. Treat the details as the common shape, not any one product's blueprint. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>The checkout countdown timer.</strong> That is the hold's expiry, shown to you.</li>
+            <li><strong>A seat you saw as free is "just taken" when you click.</strong> Someone else's atomic claim got there first, and your page was showing slightly old information.</li>
+            <li><strong>A seat you could not get suddenly reappears minutes later.</strong> The other buyer's hold ran out and it went back on sale.</li>
+            <li><strong>"You are in a queue" pages on big sales.</strong> The system is protecting the seat store from everyone arriving at once.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general database and distributed-systems knowledge (atomic conditional updates, expiring keys, admission queues). No single company's design was consulted. Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-23-virtual-memory" data-topic="Virtual memory and page tables" data-domain="OS/runtime internals" data-date="2026-12-23">
       <header class="entry-head">
         <div class="entry-meta">
