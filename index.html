@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-26-regex-backtracking"><time datetime="2026-12-26">2026-12-26</time><span>Regular expressions: how one innocent search pattern can freeze a server</span></a></li>
         <li><a href="#2026-12-25-nat-home-router"><time datetime="2026-12-25">2026-12-25</time><span>NAT: how a whole household shares one internet address</span></a></li>
         <li><a href="#2026-12-24-ticket-seat-holds"><time datetime="2026-12-24">2026-12-24</time><span>Ticket booking: how two people can click the same seat and only one gets it</span></a></li>
         <li><a href="#2026-12-23-virtual-memory"><time datetime="2026-12-23">2026-12-23</time><span>Virtual memory: how every program on your laptop believes it owns all the memory</span></a></li>
@@ -327,6 +328,90 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-26-regex-backtracking" data-topic="Regular expressions and catastrophic backtracking" data-domain="Dev tools" data-date="2026-12-26">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Dev tools</span>
+          <time datetime="2026-12-26">26 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Regular expressions: how one innocent search pattern can freeze a server</h2>
+        <p class="lede">A regular expression is a tiny pattern for finding text, like "an email address" or "three digits then a dash". Almost every codebase uses them. But some patterns, on some inputs, make the computer do an astronomical amount of work. In 2019 one such pattern took down a large part of Cloudflare for about half an hour.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Regular expression (regex)</dt><dd>A short pattern that describes a set of strings, such as <code>a+b</code> meaning "one or more a's, then a b". Used to search, validate or replace text.</dd></div>
+            <div><dt>Backtracking</dt><dd>When a matcher makes a guess, hits a dead end, undoes the guess and tries the next option. Like retracing your steps in a maze.</dd></div>
+            <div><dt>Catastrophic backtracking</dt><dd>When the number of guesses explodes, doubling with every extra character of input, so a short string can take longer than the age of the universe.</dd></div>
+            <div><dt>Finite automaton</dt><dd>A simple machine that reads text one character at a time and only remembers which "state" it is in. It never goes back.</dd></div>
+            <div><dt>WAF (web application firewall)</dt><dd>A filter in front of a website that inspects incoming requests and blocks the ones that look malicious.</dd></div>
+            <div><dt>ReDoS</dt><dd>An attack (or accident) where a slow regex is fed text built to make it grind, so the server runs out of CPU.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Most popular languages (JavaScript, Python, Java, Perl) match a <dfn class="term" title="A short pattern that describes a set of strings, used to search, validate or replace text.">regular expression</dfn> by trying things. Take the pattern <code>(a+)+b</code> and the text <code>aaaac</code>. The engine lets the inner <code>a+</code> grab all four a's, then looks for a <code>b</code> and finds <code>c</code>. Dead end. So it uses <dfn class="term" title="Undoing a guess after hitting a dead end and trying the next option.">backtracking</dfn>: give back one a, try again, fail again, and so on.</p>
+          <p>That is fine for most patterns. But here the a's can be split between the inner and outer repeat in many ways: all four together, 3+1, 1+3, 2+2, and so on. Each extra <code>a</code> doubles the number of splits to try, and every one of them fails because there is no <code>b</code>. Thirty a's means over a billion attempts. This is <dfn class="term" title="When the number of guesses doubles with every extra character, so a short string can take absurdly long.">catastrophic backtracking</dfn>.</p>
+          <p>The fix is a different kind of engine. Instead of guessing and undoing, it follows every possibility at once, one character at a time, keeping track of just "which states could I be in right now?". That kind of machine is a <dfn class="term" title="A simple machine that reads text one character at a time and only remembers which state it is in.">finite automaton</dfn>. Reading the text once is all it takes, so the time grows in a straight line with the length of the text. Google's RE2 library works this way.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: the same text goes to two kinds of regex engine; the guessing engine retries many times while the automaton engine reads once. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-26-regex-backtracking-d1-t 2026-12-26-regex-backtracking-d1-d">
+              <title id="2026-12-26-regex-backtracking-d1-t">Two ways to run the same pattern</title>
+              <desc id="2026-12-26-regex-backtracking-d1-d">The same input text is sent to a backtracking engine and to an automaton engine. The backtracking engine loops back many times and ends with high CPU use. The automaton engine reads once and finishes quickly.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="110" width="150" height="80" rx="10"/><text class="d-text" x="85" y="145" text-anchor="middle">Input text</text><text class="d-sub" x="85" y="167" text-anchor="middle">aaaaaaaac</text></g>
+              <g class="d-node alt" style="--i:2"><rect x="300" y="30" width="190" height="80" rx="10"/><text class="d-text" x="395" y="65" text-anchor="middle">Guess and undo</text><text class="d-sub" x="395" y="87" text-anchor="middle">retries again and again</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="300" y="190" width="190" height="80" rx="10"/><text class="d-text" x="395" y="225" text-anchor="middle">Automaton</text><text class="d-sub" x="395" y="247" text-anchor="middle">reads each character once</text></g>
+              <g class="d-node alt" style="--i:4"><rect x="600" y="30" width="150" height="80" rx="10"/><text class="d-text" x="675" y="65" text-anchor="middle">CPU stuck</text><text class="d-sub" x="675" y="87" text-anchor="middle">for ages</text></g>
+              <g class="d-node accent" style="--i:4"><rect x="600" y="190" width="150" height="80" rx="10"/><text class="d-text" x="675" y="225" text-anchor="middle">Answer</text><text class="d-sub" x="675" y="247" text-anchor="middle">in a blink</text></g>
+              <path class="d-edge" style="--i:1" d="M160 150 L230 150 L230 70 L300 70"/>
+              <path class="d-arrow" style="--i:1" d="M300 70 L288 63 L288 77 Z"/>
+              <path class="d-edge" style="--i:1" d="M160 150 L230 150 L230 230 L300 230"/>
+              <path class="d-arrow" style="--i:1" d="M300 230 L288 223 L288 237 Z"/>
+              <path class="d-edge" style="--i:3" d="M490 70 L600 70"/>
+              <path class="d-arrow" style="--i:3" d="M600 70 L588 63 L588 77 Z"/>
+              <path class="d-edge" style="--i:3" d="M490 230 L600 230"/>
+              <path class="d-arrow" style="--i:3" d="M600 230 L588 223 L588 237 Z"/>
+              <text class="d-label" style="--i:3" x="545" y="58" text-anchor="middle">grows fast</text>
+              <text class="d-label" style="--i:3" x="545" y="218" text-anchor="middle">grows steadily</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 150 L230 150 L230 70 L300 70 L490 70 L600 70"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 150 L230 150 L230 230 L300 230 L490 230 L600 230"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Same pattern, same text. One style of engine can get lost; the other cannot.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>If the automaton approach is so safe, why do popular languages not use it? Because the guessing style can do extra things: "the same word I matched earlier, again" (called a back-reference), and flexible look-ahead rules. Those features are hard or impossible to do in a single steady pass. It is also simple to build and fast on ordinary patterns, so it became the default.</p>
+          <p>The price is that the speed of your pattern now depends on the text it meets. A pattern that is fine in testing can be deadly on one unlucky input. In July 2019, Cloudflare pushed a new rule to its <dfn class="term" title="A filter in front of a website that inspects incoming requests and blocks suspicious ones.">WAF</dfn> containing a regex with this flaw. It ran on every request, CPUs across its network hit their limit, and visitors to sites behind it saw errors until the rule was switched off. Deliberately feeding such text to a server is called <dfn class="term" title="An attack or accident where a slow regex is fed text built to make it grind and exhaust the server's CPU.">ReDoS</dfn>.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">The same pattern can be instant on one string and endless on another. The danger hides in the input you did not test.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>The backtracking-versus-automaton explanation is standard computer science and I am confident in it. For the Cloudflare incident I am confident about the broad story (a WAF rule with a regex that backtracked badly, CPU exhaustion, roughly half an hour of errors, followed by a switch to engines that cannot blow up). I am less sure of exact timings and of which engine they moved to, so I left those out; their own post-mortem is the place to check. Written from memory; not re-checked live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>A form that freezes on a long, weird input.</strong> A sloppy validation pattern in the browser or on the server hit the exploding case, and one request ate a whole CPU core.</li>
+            <li><strong>Some systems refuse fancy regex features.</strong> Tools built to be safe on untrusted text (Go's standard library, for instance) choose the steady automaton style and drop things like back-references.</li>
+            <li><strong>Code reviewers fear nested repeats.</strong> A repeat inside a repeat, like <code>(a+)+</code>, is the classic warning sign, because the text can be split between them in countless ways.</li>
+            <li><strong>Search tools like grep feel so fast.</strong> Many are built around automata, so they scan text in a single pass however messy the pattern.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general computer-science background (Russ Cox's "Regular Expression Matching Can Be Simple And Fast" explains the two engine styles; Cloudflare's July 2019 outage post-mortem covers the incident). Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-25-nat-home-router" data-topic="NAT (network address translation)" data-domain="Protocols" data-date="2026-12-25">
       <header class="entry-head">
         <div class="entry-meta">
