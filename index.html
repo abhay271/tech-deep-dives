@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-27-distributed-tracing"><time datetime="2026-12-27">2026-12-27</time><span>Distributed tracing: how engineers find the one slow step among hundreds of services</span></a></li>
         <li><a href="#2026-12-26-regex-backtracking"><time datetime="2026-12-26">2026-12-26</time><span>Regular expressions: how one innocent search pattern can freeze a server</span></a></li>
         <li><a href="#2026-12-25-nat-home-router"><time datetime="2026-12-25">2026-12-25</time><span>NAT: how a whole household shares one internet address</span></a></li>
         <li><a href="#2026-12-24-ticket-seat-holds"><time datetime="2026-12-24">2026-12-24</time><span>Ticket booking: how two people can click the same seat and only one gets it</span></a></li>
@@ -328,6 +329,92 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-27-distributed-tracing" data-topic="Distributed tracing" data-domain="Infra" data-date="2026-12-27">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Infra</span>
+          <time datetime="2026-12-27">27 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Distributed tracing: how engineers find the one slow step among hundreds of services</h2>
+        <p class="lede">When you open an app and tap "checkout", that single tap can set off calls to dozens of separate services. If the page takes six seconds, which service was slow? Each service only sees its own small piece, so nobody can answer. Tracing is the trick that stitches those pieces back into one story.</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Microservices</dt><dd>An app split into many small programs, each doing one job (payments, search, recommendations), that talk to each other over the network.</dd></div>
+            <div><dt>Trace ID</dt><dd>A random label created when a request first arrives. Every service copies it onto every span it records, so the spans can be grouped later.</dd></div>
+            <div><dt>Span</dt><dd>One step inside a trace, for example "payment service handled this call". It has a start time, an end time and a link to the span that caused it.</dd></div>
+            <div><dt>Header</dt><dd>Extra labelled information that travels alongside a network request, separate from its main content.</dd></div>
+            <div><dt>Trace</dt><dd>The full record of everything that happened because of one request, from the first tap to the last reply.</dd></div>
+            <div><dt>Sampling</dt><dd>Keeping the trace for only some requests and throwing the rest away, to save cost.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Imagine a request for your shopping cart. It hits a front door service, which asks the cart service, which asks the pricing service, which asks the discount service. This style of app, split into many small programs, is called <dfn class="term" title="An app split into many small programs, each doing one job, that talk to each other over the network.">microservices</dfn>. The slow part is somewhere in that chain. Each service can measure its own time, but it has no idea which other services' measurements belong to the same request.</p>
+          <p>The design is small. When a request first arrives, the system makes a random <dfn class="term" title="A random label created when a request first arrives and copied by every service that touches it.">trace ID</dfn>. Each service then records a <dfn class="term" title="One step inside a trace, with a start time, an end time and a link to the step that caused it.">span</dfn>: "I started at this moment, finished at that one, and I was called by that span". When a service calls another one, it passes the trace ID and its own span's ID along in a <dfn class="term" title="Extra labelled information that travels alongside a network request.">header</dfn>. The next service reads it, and its new span points back to the caller.</p>
+          <p>Every service sends its spans off to a central store, without waiting for an answer. Later, the store groups spans by trace ID and uses the "called by" links to rebuild the whole tree, drawn as a timeline. You can see at a glance that the discount service took most of the time. The full result is a <dfn class="term" title="The full record of everything that happened because of one request.">trace</dfn>.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a request passes through three services, each passing along the trace ID and sending its span to a central store. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 300" role="img" aria-labelledby="2026-12-27-distributed-tracing-d1-t 2026-12-27-distributed-tracing-d1-d">
+              <title id="2026-12-27-distributed-tracing-d1-t">One request, one trace ID, many spans</title>
+              <desc id="2026-12-27-distributed-tracing-d1-d">A request enters the front door service, which calls the cart service, which calls the pricing service. The trace ID is passed along each call. Each service also sends its span down to a trace store.</desc>
+              <g class="d-node" style="--i:0"><rect x="10" y="40" width="150" height="70" rx="10"/><text class="d-text" x="85" y="70" text-anchor="middle">Front door</text><text class="d-sub" x="85" y="92" text-anchor="middle">makes trace ID</text></g>
+              <g class="d-node" style="--i:2"><rect x="305" y="40" width="150" height="70" rx="10"/><text class="d-text" x="380" y="70" text-anchor="middle">Cart</text><text class="d-sub" x="380" y="92" text-anchor="middle">copies trace ID</text></g>
+              <g class="d-node" style="--i:4"><rect x="600" y="40" width="150" height="70" rx="10"/><text class="d-text" x="675" y="70" text-anchor="middle">Pricing</text><text class="d-sub" x="675" y="92" text-anchor="middle">copies trace ID</text></g>
+              <g class="d-node accent" style="--i:6"><rect x="270" y="205" width="220" height="70" rx="10"/><text class="d-text" x="380" y="235" text-anchor="middle">Trace store</text><text class="d-sub" x="380" y="257" text-anchor="middle">groups spans by ID</text></g>
+              <path class="d-edge" style="--i:1" d="M160 75 L305 75"/>
+              <path class="d-arrow" style="--i:1" d="M305 75 L293 68 L293 82 Z"/>
+              <path class="d-edge" style="--i:3" d="M455 75 L600 75"/>
+              <path class="d-arrow" style="--i:3" d="M600 75 L588 68 L588 82 Z"/>
+              <path class="d-edge accent" style="--i:5" d="M85 110 L85 240 L270 240"/>
+              <path class="d-arrow" style="--i:5" d="M270 240 L258 233 L258 247 Z"/>
+              <path class="d-edge accent" style="--i:5" d="M380 110 L380 205"/>
+              <path class="d-arrow" style="--i:5" d="M380 205 L373 193 L387 193 Z"/>
+              <path class="d-edge accent" style="--i:5" d="M675 110 L675 240 L490 240"/>
+              <path class="d-arrow" style="--i:5" d="M490 240 L502 233 L502 247 Z"/>
+              <text class="d-label" style="--i:1" x="232" y="64" text-anchor="middle">+ trace ID</text>
+              <text class="d-label" style="--i:3" x="527" y="64" text-anchor="middle">+ trace ID</text>
+              <text class="d-label" style="--i:5" x="175" y="228" text-anchor="middle">spans</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M160 75 L305 75 L455 75 L600 75"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+              <circle class="d-packet alt" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M675 110 L675 240 L490 240"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The trace ID rides along with the request. The spans travel separately to a store that stitches them together.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>Why not just read each service's logs? Because logs are separate piles with no shared thread. With hundreds of services handling thousands of requests at once, matching "this line in the cart log" to "that line in the pricing log" by timestamp is hopeless. The trace ID is the shared thread.</p>
+          <p>The catch is cost. Recording and storing a span for every step of every request adds extra work and a lot of data. So most systems use <dfn class="term" title="Keeping the trace for only some requests and discarding the rest to save cost.">sampling</dfn>. The simple way is to decide at the front door, keep a small fraction of requests, and tell everyone downstream through the header so the whole trace is kept or dropped together. The weakness: the rare slow or failing request is exactly the one you want, and a random sample will probably miss it. A smarter way is to buffer all spans briefly and decide at the end, keeping the slow and failed traces. That needs more memory and more machinery.</p>
+          <p>The other price is discipline. If one service forgets to copy the header onward, the trace breaks into two unrelated pieces. That is why the header format was standardised (the W3C "Trace Context" header), so different companies' tools and libraries agree on it.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">No single service knows the whole story. The story only exists because everyone agreed to pass one label along.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>The core idea (trace ID, spans, passing context in headers, central collection) was popularised by Google's Dapper paper and is how Zipkin, Jaeger and OpenTelemetry work; I am confident of that. I deliberately left out sampling rates and exact header formats because they vary by setup and I have not re-checked them live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Engineers can say "it's the discount service" within minutes.</strong> The timeline shows which span is longest, instead of everyone guessing and blaming each other.</li>
+            <li><strong>The odd request that was slow once is hard to investigate.</strong> If it was not sampled, there is simply no trace of it.</li>
+            <li><strong>Teams argue about adding a library to every service.</strong> Tracing only works if every hop passes the header on, so it needs near-universal adoption.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general background (Google's Dapper paper, 2010; the W3C Trace Context specification; OpenTelemetry documentation). Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-26-regex-backtracking" data-topic="Regular expressions and catastrophic backtracking" data-domain="Dev tools" data-date="2026-12-26">
       <header class="entry-head">
         <div class="entry-meta">
