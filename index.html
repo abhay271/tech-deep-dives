@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-28-qr-codes"><time datetime="2026-12-28">2026-12-28</time><span>QR codes: how a scratched, crooked square still opens the right link</span></a></li>
         <li><a href="#2026-12-27-distributed-tracing"><time datetime="2026-12-27">2026-12-27</time><span>Distributed tracing: how engineers find the one slow step among hundreds of services</span></a></li>
         <li><a href="#2026-12-26-regex-backtracking"><time datetime="2026-12-26">2026-12-26</time><span>Regular expressions: how one innocent search pattern can freeze a server</span></a></li>
         <li><a href="#2026-12-25-nat-home-router"><time datetime="2026-12-25">2026-12-25</time><span>NAT: how a whole household shares one internet address</span></a></li>
@@ -329,6 +330,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-28-qr-codes" data-topic="QR codes" data-domain="Consumer apps" data-date="2026-12-28">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Consumer apps</span>
+          <time datetime="2026-12-28">28 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">QR codes: how a scratched, crooked square still opens the right link</h2>
+        <p class="lede">You point your phone at a menu on a restaurant table, and a link opens. The square might be wrinkled, stained, tilted, or have a logo pasted over its middle. Yet it almost never opens the wrong thing. How does a printed pattern survive that much damage?</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Module</dt><dd>One small black or white square in the code. The whole code is a grid of these, and each one is a single bit of information.</dd></div>
+            <div><dt>Finder pattern</dt><dd>The three big nested squares in three corners of a QR code. They tell the scanner "a QR code is here, and this is how it is rotated".</dd></div>
+            <div><dt>Error correction</dt><dd>Extra data added on purpose, so that if some of the message is damaged or missing, the original can be rebuilt anyway.</dd></div>
+            <div><dt>Reed-Solomon code</dt><dd>A well-known maths recipe for error correction. It is also used on CDs, DVDs and in deep-space radio links.</dd></div>
+            <div><dt>Mask</dt><dd>A fixed pattern that flips some modules from black to white and back, to break up large solid blocks that would confuse a scanner.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>A QR code is a grid of black and white <dfn class="term" title="One small black or white square in the code; it holds a single bit.">modules</dfn>. Your link is turned into bits, and each bit becomes one module. That part is simple. The clever parts are what gets added around the message.</p>
+          <p>First, the scanner has to find the code at all, at any angle. So three corners carry a big, distinctive shape called a <dfn class="term" title="The three big nested squares in three corners of a QR code that show a scanner where the code is and how it is rotated.">finder pattern</dfn>. Only three corners have one, not four. That is on purpose: with three, the phone can tell which way is up, even if you hold it upside down. The phone also uses them to straighten a tilted or skewed picture.</p>
+          <p>Second, the code carries <dfn class="term" title="Extra data added on purpose so a damaged message can still be rebuilt.">error correction</dfn>. Before printing, the encoder uses a <dfn class="term" title="A maths recipe that adds repair data to a message so missing or wrong pieces can be rebuilt.">Reed-Solomon code</dfn> to compute extra repair data from your message and prints it next to the message. When the phone reads the grid, it checks the message against the repair data. If a few modules are wrong or hidden, the maths can work out which ones and fix them.</p>
+          <p>Third, a <dfn class="term" title="A fixed pattern that flips some modules to avoid big solid blocks or confusing look-alike shapes.">mask</dfn> is applied. Some messages would produce a huge black blob or something that looks like a finder pattern. The encoder tries several fixed masks, scores each one, and picks the least confusing. The scanner reads which mask was used and undoes it.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a link becomes a grid with repair data, a camera straightens it, then the repair step fixes damaged modules. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 240" role="img" aria-labelledby="2026-12-28-qr-codes-d1-t 2026-12-28-qr-codes-d1-d">
+              <title id="2026-12-28-qr-codes-d1-t">From a link to a printed square and back</title>
+              <desc id="2026-12-28-qr-codes-d1-d">A link is turned into a grid with repair data added. A camera finds the three corner shapes and straightens the picture. Then the repair step fixes damaged modules and the link comes out.</desc>
+              <g class="d-node" style="--i:0"><rect x="5" y="80" width="150" height="80" rx="10"/><text class="d-text" x="80" y="115" text-anchor="middle">Your link</text><text class="d-sub" x="80" y="137" text-anchor="middle">plain text</text></g>
+              <g class="d-node accent" style="--i:2"><rect x="205" y="80" width="150" height="80" rx="10"/><text class="d-text" x="280" y="115" text-anchor="middle">Printed grid</text><text class="d-sub" x="280" y="137" text-anchor="middle">message + repair data</text></g>
+              <g class="d-node" style="--i:4"><rect x="405" y="80" width="150" height="80" rx="10"/><text class="d-text" x="480" y="115" text-anchor="middle">Camera</text><text class="d-sub" x="480" y="137" text-anchor="middle">finds corners, straightens</text></g>
+              <g class="d-node accent" style="--i:6"><rect x="605" y="80" width="150" height="80" rx="10"/><text class="d-text" x="680" y="115" text-anchor="middle">Repair + read</text><text class="d-sub" x="680" y="137" text-anchor="middle">fixes bad modules</text></g>
+              <path class="d-edge" style="--i:1" d="M155 120 L205 120"/>
+              <path class="d-arrow" style="--i:1" d="M205 120 L193 113 L193 127 Z"/>
+              <path class="d-edge" style="--i:3" d="M355 120 L405 120"/>
+              <path class="d-arrow" style="--i:3" d="M405 120 L393 113 L393 127 Z"/>
+              <path class="d-edge" style="--i:5" d="M555 120 L605 120"/>
+              <path class="d-arrow" style="--i:5" d="M605 120 L593 113 L593 127 Z"/>
+              <text class="d-label" style="--i:1" x="180" y="70" text-anchor="middle">encode</text>
+              <text class="d-label" style="--i:3" x="380" y="70" text-anchor="middle">scan</text>
+              <text class="d-label" style="--i:5" x="580" y="70" text-anchor="middle">decode</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M155 120 L205 120 L355 120 L405 120 L555 120 L605 120"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>The repair data is created once, when the code is made, and used every time someone scans it.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>QR codes were invented in 1994 at Denso Wave, a Japanese company in the Toyota group, to label car parts in factories. Parts get greasy, scuffed and scanned fast, by machines that cannot ask for a second try. So the format was built to be found quickly at any angle and to survive damage.</p>
+          <p>The cost of error correction is space. More repair data means a bigger, denser grid for the same message. The standard offers four levels, from roughly 7% of the code being recoverable up to roughly 30%. A designer picks one: a code on a clean screen can use the light level and stay simple, while a sticker on a delivery crate is better with the heavy one.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">The black and white squares carry the message, but the extra repair data is what makes it trustworthy.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the structure (three finder patterns, Reed-Solomon repair data, masks, four correction levels) and the Denso Wave origin in 1994. The recovery percentages are the commonly quoted approximate figures; I did not re-check them against the ISO standard in this run, so treat them as rough.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Brands can put a logo in the middle of a QR code.</strong> The logo just "damages" some modules, and the repair data fills them back in. Too big a logo and the damage exceeds what can be repaired.</li>
+            <li><strong>Scanning works upside down or at a slant.</strong> The three corner shapes give the phone orientation and perspective, so it can straighten the picture first.</li>
+            <li><strong>A code for a long link looks busier than one for a short link.</strong> More message plus more repair data needs more modules, so the grid gets bigger and denser.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general background (Denso Wave's QR code history pages; ISO/IEC 18004; Reed-Solomon error correction). Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-27-distributed-tracing" data-topic="Distributed tracing" data-domain="Infra" data-date="2026-12-27">
       <header class="entry-head">
         <div class="entry-meta">
