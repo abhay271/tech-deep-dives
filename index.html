@@ -233,6 +233,7 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
       <h2>Archive</h2>
       <ol class="toc">
         <!-- TOC -->
+        <li><a href="#2026-12-29-database-indexes"><time datetime="2026-12-29">2026-12-29</time><span>Database indexes: how a table of a billion rows finds one row in a few reads</span></a></li>
         <li><a href="#2026-12-28-qr-codes"><time datetime="2026-12-28">2026-12-28</time><span>QR codes: how a scratched, crooked square still opens the right link</span></a></li>
         <li><a href="#2026-12-27-distributed-tracing"><time datetime="2026-12-27">2026-12-27</time><span>Distributed tracing: how engineers find the one slow step among hundreds of services</span></a></li>
         <li><a href="#2026-12-26-regex-backtracking"><time datetime="2026-12-26">2026-12-26</time><span>Regular expressions: how one innocent search pattern can freeze a server</span></a></li>
@@ -330,6 +331,86 @@ dfn.term{font-style:normal;border-bottom:1px dotted var(--accent);cursor:help}
 
   <main id="entries" tabindex="-1">
     <!-- ENTRIES -->
+    <article class="entry" id="2026-12-29-database-indexes" data-topic="Database indexes (B-trees)" data-domain="Databases" data-date="2026-12-29">
+      <header class="entry-head">
+        <div class="entry-meta">
+          <span class="chip">Databases</span>
+          <time datetime="2026-12-29">29 Dec 2026</time>
+          <span class="read"><span class="read-time">4</span> min read</span>
+        </div>
+        <h2 class="entry-title">Database indexes: how a table of a billion rows finds one row in a few reads</h2>
+        <p class="lede">You log in, and the app looks up your account among millions of others. It answers in a blink. The database did not read every row to find you. But the data lives on a disk, and disks are slow. So how does it find one row with only a handful of disk reads?</p>
+      </header>
+      <div class="prose">
+        <details class="legend" open>
+          <summary>Legend: terms used below</summary>
+          <dl>
+            <div><dt>Index</dt><dd>A second, sorted copy of one column (like email), kept next to the table, that points to where each full row is stored.</dd></div>
+            <div><dt>Full table scan</dt><dd>Reading every row of a table, one after another, to find the ones you want.</dd></div>
+            <div><dt>Page</dt><dd>The fixed-size chunk (a few kilobytes) in which a database reads and writes the disk. It never fetches less than one page.</dd></div>
+            <div><dt>B-tree</dt><dd>A sorted, many-branched tree where each node is one page. It stays shallow, so any lookup touches only a few pages.</dd></div>
+            <div><dt>Page split</dt><dd>What happens when a page is full and a new entry must go in: the page is cut in two, and the parent page gets a new signpost.</dd></div>
+          </dl>
+        </details>
+
+        <section class="reveal">
+          <h3>The design</h3>
+          <p>Say your <code>users</code> table has a hundred million rows and you ask for the one with a certain email. With no help, the database does a <dfn class="term" title="Reading every row of a table, one after another, to find the ones you want.">full table scan</dfn>: it reads everything and checks each row. That is slow, and it gets slower as the table grows.</p>
+          <p>The fix is an <dfn class="term" title="A sorted copy of one column, kept next to the table, that points to where each full row is stored.">index</dfn> on the email column. Almost every relational database builds it as a <dfn class="term" title="A sorted, many-branched tree where each node is one page. It stays shallow, so any lookup touches only a few pages.">B-tree</dfn> (or a close cousin). The database never reads the disk one byte at a time. It reads in <dfn class="term" title="The fixed-size chunk, a few kilobytes, in which a database reads and writes the disk.">pages</dfn>. So each tree node is exactly one page, and a page holds hundreds of entries, not two.</p>
+          <p>Look-up goes like this. The top page says "emails starting a to f are under this page, g to m under that one...". You follow one signpost to the next page, which splits the range finer. After a few hops you reach a bottom page that lists the exact email and where its row lives. Then one more read fetches the row.</p>
+          <p>Because every page has hundreds of branches, the tree is very wide and very short. Even for hundreds of millions of rows it is usually only three or four levels deep. That is three or four page reads, not a hundred million rows.</p>
+        </section>
+
+        <figure class="diagram-fig">
+          <div class="diagram-scroll" tabindex="0" role="group" aria-label="Diagram: a lookup goes from the top page, to a middle page, to a bottom page, then to the table row. Scrollable on small screens.">
+            <svg class="diagram" viewBox="0 0 760 240" role="img" aria-labelledby="2026-12-29-database-indexes-d1-t 2026-12-29-database-indexes-d1-d">
+              <title id="2026-12-29-database-indexes-d1-t">Following signposts down an index</title>
+              <desc id="2026-12-29-database-indexes-d1-d">A lookup starts at a top page that points to a middle page, which points to a bottom page, which points to the full row in the table. Each step is one page read.</desc>
+              <g class="d-node" style="--i:0"><rect x="5" y="80" width="150" height="80" rx="10"/><text class="d-text" x="80" y="115" text-anchor="middle">Top page</text><text class="d-sub" x="80" y="137" text-anchor="middle">broad ranges</text></g>
+              <g class="d-node" style="--i:2"><rect x="205" y="80" width="150" height="80" rx="10"/><text class="d-text" x="280" y="115" text-anchor="middle">Middle page</text><text class="d-sub" x="280" y="137" text-anchor="middle">narrower ranges</text></g>
+              <g class="d-node accent" style="--i:4"><rect x="405" y="80" width="150" height="80" rx="10"/><text class="d-text" x="480" y="115" text-anchor="middle">Bottom page</text><text class="d-sub" x="480" y="137" text-anchor="middle">exact email + location</text></g>
+              <g class="d-node alt" style="--i:6"><rect x="605" y="80" width="150" height="80" rx="10"/><text class="d-text" x="680" y="115" text-anchor="middle">Table row</text><text class="d-sub" x="680" y="137" text-anchor="middle">your account</text></g>
+              <path class="d-edge" style="--i:1" d="M155 120 L205 120"/>
+              <path class="d-arrow" style="--i:1" d="M205 120 L193 113 L193 127 Z"/>
+              <path class="d-edge" style="--i:3" d="M355 120 L405 120"/>
+              <path class="d-arrow" style="--i:3" d="M405 120 L393 113 L393 127 Z"/>
+              <path class="d-edge" style="--i:5" d="M555 120 L605 120"/>
+              <path class="d-arrow" style="--i:5" d="M605 120 L593 113 L593 127 Z"/>
+              <text class="d-label" style="--i:1" x="180" y="70" text-anchor="middle">read 1</text>
+              <text class="d-label" style="--i:3" x="380" y="70" text-anchor="middle">read 2</text>
+              <text class="d-label" style="--i:5" x="580" y="70" text-anchor="middle">read 3</text>
+              <circle class="d-packet" r="5" opacity="0"><animateMotion dur="5s" begin="1s" repeatCount="indefinite" keyPoints="0;1;1" keyTimes="0;.7;1" calcMode="linear" path="M155 120 L205 120 L355 120 L405 120 L555 120 L605 120"/><animate attributeName="opacity" dur="5s" begin="1s" repeatCount="indefinite" values="0;1;1;0;0" keyTimes="0;.03;.68;.7;1"/></circle>
+            </svg>
+          </div>
+          <figcaption>Each hop narrows the search and costs one page read. Real trees have hundreds of branches per page, so there are only a few hops.</figcaption>
+          <button class="replay" type="button" aria-label="Replay diagram animation">↻ Replay</button>
+        </figure>
+
+        <aside class="callout why reveal">
+          <span class="callout-label">Why</span>
+          <p>The constraint is that disk (and even fast SSDs, compared with memory) is far slower than the processor, and it can only be read a page at a time. A plain binary tree, with two branches per node, would be about 27 levels deep for a hundred million entries, and each level could be a separate disk read. A B-tree packs hundreds of branches into each page, trading a little CPU work inside a page for far fewer reads. That is the whole bargain.</p>
+          <p>The price is on writes. The index must stay sorted, so inserting a row means also inserting into every index on that table. When a page is full, it goes through a <dfn class="term" title="Cutting a full page in two and adding a new signpost in the parent page.">page split</dfn>: the page is cut in half and the parent gets a new signpost, which can ripple upward. So each extra index makes reads on that column faster but writes slower, and uses more disk. Indexing every column is a mistake.</p>
+        </aside>
+
+        <blockquote class="pullquote reveal">An index does not make the disk faster. It makes sure you only ask the disk a few questions.</blockquote>
+
+        <aside class="confidence reveal">
+          <span class="callout-label">Confidence note</span>
+          <p>I am confident about the overall design: sorted, page-sized nodes, wide and shallow, with the data row reached from the bottom level (many databases use the B+tree variant, where all entries sit at the bottom). The "three or four levels" figure is a rough, commonly quoted rule of thumb that depends on page size and key size, and I did not re-check it live in this run.</p>
+        </aside>
+
+        <section class="reveal">
+          <h3>Things this explains</h3>
+          <ol class="explains stagger">
+            <li><strong>Searching by a column with no index crawls on big tables.</strong> Without the signposts, the database falls back to reading everything.</li>
+            <li><strong>Searching for names that start with "Sam" is fast, but names that contain "sam" is not.</strong> The index is sorted from the first letter, so a prefix lands in one spot. A match in the middle could be anywhere.</li>
+            <li><strong>Adding lots of indexes slows down inserts and updates.</strong> Every write must also update each index and sometimes split pages.</li>
+          </ol>
+        </section>
+
+        <p class="sources">Sources: general background (Bayer and McCreight's 1970 B-tree paper; PostgreSQL and MySQL InnoDB documentation on indexes). Not re-checked live in this run.</p>
+      </div>
+    </article>
     <article class="entry" id="2026-12-28-qr-codes" data-topic="QR codes" data-domain="Consumer apps" data-date="2026-12-28">
       <header class="entry-head">
         <div class="entry-meta">
